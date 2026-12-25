@@ -49,7 +49,7 @@ export async function processDownload(bull: Job<{ jobId: string }>, workerId: st
     if (m.externalId && m.connectedAccountId) {
       const own = await getOwnMedia(await ownedAccount(job.userId, m.connectedAccountId), m.externalId);
       url = own.url!;
-    } else url = await directAddress(url);
+    } else url = await directAddress(url, abort.signal);
     // Policy is checked again here: an administrator may have changed it since the link was validated.
     const res = await safeGet(url, { signal: abort.signal, onHop: m.externalId ? undefined : assertDirectAllowed });
     const maxMb = Math.min(settings['limits.maxFileSizeMb'], m.platform?.maxFileSizeMb ?? Infinity), max = maxMb * 1048576;

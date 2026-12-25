@@ -1,5 +1,5 @@
 // Start file on Railway. SERVICE_ROLE=worker runs the download worker; anything else runs the API and the pages.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -34,7 +34,26 @@ if (!worker) {
   if (env.ADMIN_EMAIL && env.ADMIN_PASSWORD) run('Creating the administrator', ['dist/cli/create-admin.js'], { FIRST_ADMIN_ONLY: '1' });
 }
 delete env.ADMIN_PASSWORD;
+startMediaWorker();
 await import(worker ? './dist/worker.js' : './dist/server.js');
+
+/** Runs the yt-dlp process next to this one, reachable only from inside the container, and starts it again if it ends. */
+function startMediaWorker() {
+  const python = '/opt/media/bin/python3';
+  if (env.MEDIA_WORKER_URL || env.MEDIA_WORKER === 'off' || !existsSync(python)) return;
+  const port = env.MEDIA_WORKER_PORT || '4320';
+  env.MEDIA_WORKER_URL = `http://127.0.0.1:${port}`; env.MEDIA_WORKER_SECRET = randomBytes(32).toString('hex');
+  // It gets no database, storage or payment values.
+  const own = { PATH: env.PATH, LANG: 'C.UTF-8', MEDIA_WORKER_PORT: port, MEDIA_WORKER_SECRET: env.MEDIA_WORKER_SECRET, MEDIA_WORKER_CONCURRENCY: env.MEDIA_WORKER_CONCURRENCY || '2' };
+  let child, ending = false;
+  const start = () => {
+    child = spawn(python, ['-B', '/app/media-worker/worker.py'], { stdio: 'inherit', env: own });
+    child.on('error', (e) => console.error(JSON.stringify({ level: 'error', service: 'media-worker', msg: 'could not start', reason: e.message })));
+    child.on('close', (code) => { if (!ending) { console.error(JSON.stringify({ level: 'error', service: 'media-worker', msg: 'ended, starting again', code })); setTimeout(start, 5000).unref(); } });
+  };
+  start();
+  process.on('exit', () => { ending = true; child?.kill(); });
+}
 
 async function keyStore() {
   const bucket = env.S3_BUCKET || env.STORAGE_BUCKET;

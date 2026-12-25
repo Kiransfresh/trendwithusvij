@@ -3,7 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { istDate } from '../src/lib/time.js';
 import { NOT_AVAILABLE } from '../src/media/policy.js';
-import { app, db, hits, MEDIA, mp4, newAdmin, newUser, queue, RIGHTS, settled, setup, teardown, until, validate, posts } from './helpers.js';
+import { app, db, hits, MEDIA, mp4, newAdmin, newUser, queue, RIGHTS, settled, setup, teardown, until, validate, pages, posts } from './helpers.js';
 beforeAll(() => setup(true)); afterAll(teardown);
 const used = (userId: string) => db.usageLog.count({ where: { userId } });
 async function pretendUsed(userId: string, planCode: string, n: number, usageDate = istDate()) {
@@ -44,6 +44,27 @@ describe('link checks', () => {
     expect(await validate(u, 'https://www.tiktok.com/@a/video/1')).toMatchObject({ outcome: 'PLATFORM_DOWNLOAD_RESTRICTED', embedUrl: null });
     expect(await validate(u, '/public.mp4')).toMatchObject({ outcome: 'READY_TO_DOWNLOAD', embedUrl: null, resolution: { access: 'PUBLIC', permission: 'ALLOWED', format: 'video/mp4', downloadable: true } });
     expect(await validate(u, '/fake.mp4')).toMatchObject({ outcome: 'UNSUPPORTED_URL' });
+  });
+  it('saves the file behind a page of a service that permits downloads, and only of those', async () => {
+    const u = await newUser(), a = await newAdmin('SUPER_ADMIN'), page = `https://archive.org/details/item-${randomUUID()}`;
+    pages.set(page, { url: `${MEDIA}/archive.mp4`, title: 'Big Buck Bunny', author: 'Blender', thumbnailUrl: 'https://archive.org/t.jpg' });
+    const m = await validate(u, page);
+    expect(m).toMatchObject({ outcome: 'READY_TO_DOWNLOAD', title: 'Big Buck Bunny', author: 'Blender', kind: 'VIDEO', sizeBytes: mp4.length, platform: { code: 'INTERNET_ARCHIVE' }, previewUrl: null });
+    const id = (await u.post('/downloads', { mediaItemIds: [m.id] }).expect(201)).body.accepted[0];
+    expect(await settled(id)).toMatchObject({ status: 'COMPLETED' }); expect((await db.downloadFile.findFirstOrThrow({ where: { jobId: id } })).sizeBytes).toBe(BigInt(mp4.length));
+    pages.set('https://framatube.org/w/kkGMgK9ZtnKfYAgn', { error: { code: 'DOWNLOADS_OFF', message: 'The creator has not allowed downloads of this video.', transient: false } });
+    expect(await validate(u, 'https://framatube.org/w/kkGMgK9ZtnKfYAgn')).toMatchObject({ outcome: 'CREATOR_PERMISSION_REQUIRED', statusReason: 'The creator has not allowed downloads of this video.' });
+    expect(await validate(u, 'https://media.ccc.de/v/none')).toMatchObject({ outcome: 'CHECK_FAILED', statusCode: 'SOURCE_NOT_FOUND' });
+    // A page may not lead to a platform that forbids downloads, and those platforms never reach the worker.
+    pages.set(`${page}-yt`, { url: 'https://www.youtube.com/watch?v=aaaaaaaaaaa' }); expect((await validate(u, `${page}-yt`)).status).toBe('UNAUTHORIZED');
+    for (const url of ['https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'https://www.instagram.com/reel/abc/', 'https://www.facebook.com/reel/1', 'https://x.com/a/status/1']) { await validate(u, url); expect(hits[url]).toBeUndefined(); }
+    // The administrator can switch a service off, also for items that were already checked.
+    const list = (await a.get('/platforms')).body, p = list.items.find((x: { code: string }) => x.code === 'INTERNET_ARCHIVE'); expect(list.mediaWorker).toMatchObject({ status: 'ok' });
+    const again = await validate(u, page); await a.patch(`/platforms/${p.id}`, { enabled: false }).expect(200);
+    try {
+      expect((await validate(u, page)).outcome).toBe('PLATFORM_DOWNLOAD_RESTRICTED');
+      const r = (await u.post('/downloads', { mediaItemIds: [again.id] })).body; if (r.accepted[0]) expect(await settled(r.accepted[0])).toMatchObject({ status: 'FAILED', errorCode: 'PLATFORM_NOT_PERMITTED' });
+    } finally { await a.patch(`/platforms/${p.id}`, { enabled: true }); }
   });
   it('re-checks every redirect', async () => {
     const u = await newUser();

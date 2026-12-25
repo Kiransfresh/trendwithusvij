@@ -16,6 +16,9 @@ const platforms = [
   { code: 'DROPBOX', name: 'Dropbox', mode: 'DIRECT_DOWNLOAD', hosts: ['dropbox.com', 'dropboxusercontent.com'], notes: 'Paste the share link of a file.' },
   { code: 'CLOUD_STORAGE', name: 'Cloud storage', mode: 'DIRECT_DOWNLOAD', hosts: ['amazonaws.com', 'storage.googleapis.com', 'r2.dev', 'r2.cloudflarestorage.com', 'blob.core.windows.net', 'digitaloceanspaces.com', 'backblazeb2.com'], notes: 'Public or signed links from Amazon S3, Google Cloud, Cloudflare R2, Azure and similar services.' },
   { code: 'WIKIMEDIA', name: 'Wikimedia Commons', mode: 'DIRECT_DOWNLOAD', hosts: ['commons.wikimedia.org', 'upload.wikimedia.org'], notes: 'Free media. Follow the licence shown on the file page.' },
+  { code: 'INTERNET_ARCHIVE', name: 'Internet Archive', mode: 'DIRECT_DOWNLOAD', hosts: ['archive.org'], notes: 'Public items that the archive offers for download. Follow the licence shown on the page.' },
+  { code: 'MEDIA_CCC', name: 'media.ccc.de', mode: 'DIRECT_DOWNLOAD', hosts: ['media.ccc.de'], notes: 'Recordings of talks, offered for download under free licences.' },
+  { code: 'PEERTUBE', name: 'PeerTube', mode: 'DIRECT_DOWNLOAD', hosts: ['framatube.org', 'video.blender.org', 'tilvids.com', 'diode.zone', 'makertube.net'], notes: 'Videos whose creator allows downloads. Add the address of another PeerTube server to accept it.' },
   { code: 'NETFLIX', name: 'Netflix', mode: 'BLOCKED', hosts: ['netflix.com', 'nflxvideo.net'], notes: null },
   { code: 'SPOTIFY', name: 'Spotify', mode: 'BLOCKED', hosts: ['spotify.com', 'scdn.co'], notes: null },
 ] as const;

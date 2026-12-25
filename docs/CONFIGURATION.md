@@ -42,6 +42,7 @@ Without them, notifications still appear inside the apps.
 | --- | --- |
 | `SMTP_URL`, `MAIL_FROM` | Password reset and emails, such as `smtps://user:password@mail.example.com:465` |
 | `YOUTUBE_API_KEY` | Titles and pictures of YouTube links. Never downloads. |
+| `MEDIA_WORKER_URL`, `MEDIA_WORKER_SECRET` | The yt-dlp worker; Railway sets both by itself. See [MEDIA_WORKER.md](MEDIA_WORKER.md). |
 | `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID` | Customers importing from their own Facebook Pages and linked Instagram professional accounts. See below. |
 | `WORKER_CONCURRENCY` | Downloads at the same time (4) |
 

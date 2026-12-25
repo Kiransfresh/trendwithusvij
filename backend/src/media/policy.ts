@@ -22,9 +22,11 @@ export async function assertDirectAllowed(u: URL) {
   if (!direct(await platformFor(u))) throw new MediaError('PLATFORM_NOT_PERMITTED', NOT_AVAILABLE);
 }
 /** The address to fetch for a permitted link: share links become the download address of the same service. */
-export async function directAddress(raw: string) {
+export async function directAddress(raw: string, signal?: AbortSignal) {
   const u = assertSafeUrl(raw);
-  return adapterFor((await platformFor(u))?.code).resolve(u).href;
+  await assertDirectAllowed(u);
+  const adapter = adapterFor((await platformFor(u))?.code);
+  return (await adapter.locate(u, signal))?.url ?? adapter.resolve(u).href;
 }
 /** Extra limits that an administrator has set for one platform. They can only narrow what the plan allows. */
 export function assertWithinPlatform(p: Platform | null | undefined, kind: string, size: number | null, maxMb: number) {
@@ -57,7 +59,7 @@ export function sentName(header: string | undefined) {
 
 type Verdict = Pick<Prisma.MediaItemUncheckedCreateInput, 'status' | 'statusCode' | 'statusReason' | 'title' | 'kind' | 'contentType' | 'sizeBytes' | 'platformId' | 'thumbnailUrl' | 'author' | 'access' | 'externalId' | 'connectedAccountId'>;
 /** Errors that mean "not allowed", as opposed to "not a file we know" or "try again". */
-const DENIED = ['PLATFORM_NOT_PERMITTED', 'RIGHTS_REQUIRED', 'BLOCKED_ADDRESS', 'SOURCE_DENIED', 'RECONNECT_REQUIRED', 'NOT_OWNER'];
+const DENIED = ['PLATFORM_NOT_PERMITTED', 'RIGHTS_REQUIRED', 'BLOCKED_ADDRESS', 'SOURCE_DENIED', 'RECONNECT_REQUIRED', 'NOT_OWNER', 'DOWNLOADS_OFF'];
 
 /** Decides whether one link may be downloaded. Metadata access never becomes download permission. */
 export async function evaluateUrl(raw: string, rights: RightsBasis | null, userId: string): Promise<Verdict> {
@@ -77,15 +79,16 @@ export async function evaluateUrl(raw: string, rights: RightsBasis | null, userI
       return { ...facts, status: readable ? 'METADATA_ONLY' : 'UNAUTHORIZED', statusCode: 'PLATFORM_NOT_PERMITTED', statusReason: NOT_AVAILABLE };
     }
     if (!rights) throw new MediaError('RIGHTS_REQUIRED', 'Confirm that you have the right to download this media.');
-    const r = await safeGet(adapter.resolve(u).href, { headers: { range: `bytes=0-${SNIFF_BYTES - 1}` }, onHop: assertDirectAllowed });
+    const page = await adapter.locate(u);
+    const r = await safeGet(page?.url ?? adapter.resolve(u).href, { headers: { range: `bytes=0-${SNIFF_BYTES - 1}` }, onHop: assertDirectAllowed });
     const head = await readHead(r.body);
-    title = sentName(r.headers['content-disposition']) ?? title;
+    title = page?.title ?? sentName(r.headers['content-disposition']) ?? title;
     const type = await sniff(head);
     if (!type) throw new MediaError('NOT_A_FILE', adapter.notAFile);
     const total = Number(r.headers['content-range']?.split('/')[1] ?? (r.status === 200 ? r.headers['content-length'] : NaN));
     const size = Number.isSafeInteger(total) && total > 0 ? total : null;
     assertWithinPlatform(p, type.kind, size, (await getSettings())['limits.maxFileSizeMb']);
-    return { title, platformId, access: 'PUBLIC', status: 'AUTHORIZED', statusCode: null, statusReason: null, kind: type.kind, contentType: type.contentType, sizeBytes: size };
+    return { title, platformId, author: page?.author, thumbnailUrl: page?.thumbnailUrl, access: 'PUBLIC', status: 'AUTHORIZED', statusCode: null, statusReason: null, kind: type.kind, contentType: type.contentType, sizeBytes: size };
   } catch (e) {
     if (!(e instanceof MediaError)) throw e;
     const status = DENIED.includes(e.code) ? 'UNAUTHORIZED' : e.transient || e.code.startsWith('SOURCE_') ? 'FAILED' : 'UNSUPPORTED';
@@ -98,7 +101,7 @@ type WithPlatform = MediaItem & { platform?: Platform | null };
 export const presentPlatform = (p: Platform | null | undefined) => (p ? { code: p.code, name: p.name } : null);
 /** What the customer can do with a link. Shown as the status in the website and the app. */
 export type Outcome = 'CHECKING' | 'READY_TO_DOWNLOAD' | 'PREVIEW_AVAILABLE' | 'CREATOR_PERMISSION_REQUIRED' | 'PLATFORM_DOWNLOAD_RESTRICTED' | 'UNSUPPORTED_URL' | 'CHECK_FAILED' | 'DOWNLOAD_COMPLETED';
-const ASK_CREATOR = ['RIGHTS_REQUIRED', 'SOURCE_DENIED', 'NOT_OWNER', 'RECONNECT_REQUIRED'];
+const ASK_CREATOR = ['RIGHTS_REQUIRED', 'SOURCE_DENIED', 'NOT_OWNER', 'RECONNECT_REQUIRED', 'DOWNLOADS_OFF'];
 function outcomeOf(m: WithPlatform, embedUrl: string | null, saved: boolean): Outcome {
   if (saved) return 'DOWNLOAD_COMPLETED';
   if (m.status === 'PENDING') return 'CHECKING';

@@ -1,6 +1,6 @@
 # Railway
 
-Five parts in one project: `trend-api` (API, website and administration), `trend-worker` (downloads), MySQL, Redis and a storage bucket. The root `Dockerfile` builds both services; nothing else needs a config file.
+Five parts in one project: `trend-api` (API, website and administration), `trend-worker` (downloads), MySQL, Redis and a storage bucket. The root `Dockerfile` builds both services; nothing else needs a config file. Both also run the yt-dlp worker: see [MEDIA_WORKER.md](MEDIA_WORKER.md).
 
 The live site runs on Hostinger. Railway is a **separate copy with its own empty database** until you move the domain and the data.
 

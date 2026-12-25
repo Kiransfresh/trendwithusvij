@@ -25,7 +25,13 @@ COPY database /app/database
 COPY backend ./
 RUN npm run generate && npm run build && npm prune --omit=dev
 
-FROM base
+# yt-dlp, pinned by checksum. media-worker/worker.py uses it to find files on services that permit downloads.
+FROM base AS media
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv && rm -rf /var/lib/apt/lists/*
+COPY media-worker/requirements.txt /tmp/requirements.txt
+RUN python3 -m venv /opt/media && /opt/media/bin/pip install --no-cache-dir --no-deps --require-hashes -r /tmp/requirements.txt && /opt/media/bin/pip uninstall -y pip
+
+FROM media
 WORKDIR /app/backend
 ENV NODE_ENV=production PORT=3000 WEB_ROOT=/app/web
 COPY --from=backend /app/backend/package.json ./
@@ -35,6 +41,7 @@ COPY --from=backend /app/backend/dist ./dist
 COPY database /app/database
 COPY --from=website /src/dist /app/web/website
 COPY --from=admin /src/dist /app/web/admin
+COPY media-worker/worker.py /app/media-worker/worker.py
 COPY infrastructure/railway/start.mjs ./start.mjs
 USER node
 EXPOSE 3000

@@ -35,7 +35,7 @@ route(mediaRouter, { method: 'get', path: '/media/platforms', summary: 'Recognis
   items: (await db.platform.findMany({ orderBy: { name: 'asc' } })).map((p) => {
     const a = adapterFor(p.code);
     return {
-      code: p.code, name: p.name, recognised: p.enabled, files: p.enabled && p.mode === 'DIRECT_DOWNLOAD' && !a.locked,
+      code: p.code, name: p.name, recognised: p.enabled, files: p.enabled && p.mode === 'DIRECT_DOWNLOAD' && !a.locked && a.configured(),
       ownAccount: p.enabled && p.mode === 'OWNER_API' && a.capabilities.ownAccount && a.configured(), details: p.enabled && p.mode !== 'BLOCKED' && a.capabilities.details, player: p.enabled && p.mode !== 'BLOCKED' && a.locked && ['YOUTUBE', 'FACEBOOK', 'INSTAGRAM', 'LINKEDIN', 'X'].includes(p.code),
       kinds: p.kinds ?? null, maxFileSizeMb: p.maxFileSizeMb, nextStep: a.nextStep ?? p.notes,
     };

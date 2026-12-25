@@ -12,6 +12,7 @@ import { kv } from '../lib/redis.js';
 import { clearSettingsCache, getSettings, SETTINGS, type SettingKey } from '../lib/settings.js';
 import { DAY_MS, istDate, istDayStart } from '../lib/time.js';
 import { adapterFor } from '../media/adapters/index.js';
+import { workerHealth } from '../media/media-worker.js';
 import { clearPlatformCache } from '../media/policy.js';
 import { notifications, queueByName, QUEUES, type QueueName } from '../queue/queues.js';
 import { HEARTBEATS } from '../queue/start.js';
@@ -203,6 +204,7 @@ route(adminRouter, { method: 'get', path: '/queues', summary: 'Queue sizes and w
   if (old.length) await kv.hdel(HEARTBEATS, ...old.map((b) => b.id));
   return {
     queues: await Promise.all(QUEUES.map(async (name) => ({ name, paused: await queueByName[name].isPaused(), counts: await queueByName[name].getJobCounts('waiting', 'prioritized', 'active', 'delayed') }))),
+    mediaWorker: await workerHealth(),
     workers: beats.filter((b) => !old.includes(b)).map((b) => ({ ...b, online: Date.now() - b.at < 30_000 })),
   };
 });
@@ -249,7 +251,7 @@ const platformBody = z.object({ name: z.string().trim().min(1).max(80), mode: z.
 const platformData = <T extends { kinds?: string[] | null }>(b: T) => ({ ...b, kinds: b.kinds === null ? Prisma.DbNull : b.kinds });
 /** These services forbid file downloads in their terms, so no setting can switch it on. */
 const locked = (code: string) => adapterFor(code).locked;
-route(adminRouter, { method: 'get', path: '/platforms', summary: 'Platform integration rules', tag: C, auth: { admin: 'settings.read' } }, async () => ({ items: (await db.platform.findMany({ orderBy: { name: 'asc' } })).map((p) => ({ ...p, locked: locked(p.code), capabilities: adapterFor(p.code).capabilities, configured: adapterFor(p.code).configured() })) }));
+route(adminRouter, { method: 'get', path: '/platforms', summary: 'Platform integration rules', tag: C, auth: { admin: 'settings.read' } }, async () => ({ mediaWorker: await workerHealth(), items: (await db.platform.findMany({ orderBy: { name: 'asc' } })).map((p) => ({ ...p, locked: locked(p.code), capabilities: adapterFor(p.code).capabilities, configured: adapterFor(p.code).configured() })) }));
 route(adminRouter, { method: 'post', path: '/platforms', summary: 'Add a source with its own rule', tag: C, auth: { admin: 'platforms.write' }, status: 201, body: platformBody.extend({ code: z.string().regex(/^[A-Z][A-Z0-9_]{1,39}$/) }) }, async ({ body, admin, req }) => {
   const taken = (await db.platform.findMany()).flatMap((p) => p.hosts as string[]);
   if (body.hosts.some((h) => taken.some((t) => h === t || h.endsWith(`.${t}`) || t.endsWith(`.${h}`)))) throw conflict('HOST_IN_USE', 'One of these hosts already belongs to another platform.');

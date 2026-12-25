@@ -6,9 +6,9 @@ const logos = import.meta.glob<string>('./assets/brands/*.svg', { eager: true, q
 const HOSTS: [string, RegExp][] = [
   ['YOUTUBE', /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/], ['FACEBOOK', /(^|\.)(facebook\.com|fb\.com|fb\.watch)$/], ['INSTAGRAM', /(^|\.)(instagram\.com|instagr\.am)$/],
   ['LINKEDIN', /(^|\.)(linkedin\.com|lnkd\.in)$/], ['X', /(^|\.)(x\.com|twitter\.com|t\.co)$/], ['TIKTOK', /(^|\.)tiktok\.com$/], ['GOOGLE_DRIVE', /^(drive|docs)\.google\.com$/], ['DROPBOX', /(^|\.)(dropbox\.com|dropboxusercontent\.com)$/],
-  ['CLOUD_STORAGE', /(^|\.)(amazonaws\.com|r2\.dev|r2\.cloudflarestorage\.com|storage\.googleapis\.com|blob\.core\.windows\.net|digitaloceanspaces\.com|backblazeb2\.com)$/], ['WIKIMEDIA', /(^|\.)wikimedia\.org$/],
+  ['CLOUD_STORAGE', /(^|\.)(amazonaws\.com|r2\.dev|r2\.cloudflarestorage\.com|storage\.googleapis\.com|blob\.core\.windows\.net|digitaloceanspaces\.com|backblazeb2\.com)$/], ['WIKIMEDIA', /(^|\.)wikimedia\.org$/], ['INTERNET_ARCHIVE', /(^|\.)archive\.org$/], ['MEDIA_CCC', /(^|\.)media\.ccc\.de$/], ['PEERTUBE', /^(framatube\.org|video\.blender\.org|tilvids\.com|diode\.zone|makertube\.net)$/],
 ];
-export const platformNames: Record<string, string> = { YOUTUBE: 'YouTube', FACEBOOK: 'Facebook', INSTAGRAM: 'Instagram', LINKEDIN: 'LinkedIn', X: 'X', TIKTOK: 'TikTok', GOOGLE_DRIVE: 'Google Drive', DROPBOX: 'Dropbox', CLOUD_STORAGE: 'Cloud storage', WIKIMEDIA: 'Wikimedia', DIRECT: 'Direct file' };
+export const platformNames: Record<string, string> = { YOUTUBE: 'YouTube', FACEBOOK: 'Facebook', INSTAGRAM: 'Instagram', LINKEDIN: 'LinkedIn', X: 'X', TIKTOK: 'TikTok', GOOGLE_DRIVE: 'Google Drive', DROPBOX: 'Dropbox', CLOUD_STORAGE: 'Cloud storage', WIKIMEDIA: 'Wikimedia', INTERNET_ARCHIVE: 'Internet Archive', MEDIA_CCC: 'media.ccc.de', PEERTUBE: 'PeerTube', DIRECT: 'Direct file' };
 /** A first guess for the icons while typing. The server decides what each link really is. */
 export function guess(url: string) {
   const host = URL.parse(url)?.hostname;

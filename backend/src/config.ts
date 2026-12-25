@@ -41,6 +41,9 @@ const schema = z
       console.error('FCM_SERVICE_ACCOUNT_JSON is not a complete service-account key. Push notifications are off.');
       return undefined;
     }),
+    /** The yt-dlp process that finds files behind pages of services that permit downloads. Without it those pages are refused. */
+    MEDIA_WORKER_URL: optional,
+    MEDIA_WORKER_SECRET: optional,
     YOUTUBE_API_KEY: optional,
     META_APP_ID: optional,
     META_APP_SECRET: optional,
@@ -66,6 +69,7 @@ const schema = z
       if (!c.PUBLIC_URL.startsWith('https://')) ctx.addIssue({ code: 'custom', message: 'PUBLIC_URL must be https in production' });
     }
     if (c.STORAGE_DRIVER === 's3' && !c.S3_BUCKET) ctx.addIssue({ code: 'custom', message: 'S3_BUCKET is required for s3 storage' });
+    if (!!c.MEDIA_WORKER_URL !== !!c.MEDIA_WORKER_SECRET || (c.MEDIA_WORKER_SECRET ?? 'x'.repeat(32)).length < 32) ctx.addIssue({ code: 'custom', message: 'Set both MEDIA_WORKER_URL and MEDIA_WORKER_SECRET (32 characters or more), or neither' });
     const rzp = [c.RAZORPAY_KEY_ID, c.RAZORPAY_KEY_SECRET, c.RAZORPAY_WEBHOOK_SECRET].filter(Boolean).length;
     if (!!c.META_APP_ID !== !!c.META_APP_SECRET) ctx.addIssue({ code: 'custom', message: 'Set both META_APP_ID and META_APP_SECRET, or neither' });
     if (rzp !== 0 && rzp !== 3) ctx.addIssue({ code: 'custom', message: 'Set all three RAZORPAY_ values, or none' });

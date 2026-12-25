@@ -45,6 +45,18 @@ const media = http.createServer((q, r) => {
   r.writeHead(404); r.end();
 });
 
+/** Stands in for media-worker/worker.py: checks the signature and answers with what a test has prepared. */
+export const pages = new Map<string, Record<string, unknown>>();
+const mediaWorker = http.createServer(async (q, r) => {
+  let raw = ''; for await (const c of q) raw += c;
+  const out = (s: number, o: unknown) => { r.writeHead(s, { 'content-type': 'application/json' }); r.end(JSON.stringify(o)); };
+  if (q.url === '/health') return out(200, { status: 'ok', version: '2026.12.12', sites: { INTERNET_ARCHIVE: true }, uptimeSeconds: 1, done: 0, refused: 0 });
+  if (q.headers['x-signature'] !== hmacHex(process.env.MEDIA_WORKER_SECRET!, `${q.headers['x-time']}.${raw}`)) return out(401, {});
+  const { url } = JSON.parse(raw) as { url: string };
+  hits[url] = (hits[url] ?? 0) + 1;
+  out(200, pages.get(url) ?? { error: { code: 'SOURCE_NOT_FOUND', message: 'There is no public media at this link.', transient: false } });
+});
+
 /** Stands in for api.razorpay.com. */
 export const rzpState = { orders: new Map<string, { amount: number }>(), payments: new Map<string, Record<string, unknown>>(), refunds: 0 };
 const razorpay = http.createServer(async (q, r) => {
@@ -63,12 +75,12 @@ const razorpay = http.createServer(async (q, r) => {
 let stop: (() => Promise<void>) | undefined;
 export async function setup(workers = false) {
   await seed();
-  await Promise.all([[media, 45871], [razorpay, 45872]].map(([s, port]) => new Promise<void>((ok, no) => (s as http.Server).once('error', no).listen(port as number, '127.0.0.1', ok))));
+  await Promise.all([[media, 45871], [razorpay, 45872], [mediaWorker, 45876]].map(([s, port]) => new Promise<void>((ok, no) => (s as http.Server).once('error', no).listen(port as number, '127.0.0.1', ok))));
   if (workers) stop = await startWorkers();
 }
 export async function teardown() {
   await stop?.();
-  for (const s of [media, razorpay]) { s.closeAllConnections(); await new Promise((ok) => s.close(ok)); }
+  for (const s of [media, razorpay, mediaWorker]) { s.closeAllConnections(); await new Promise((ok) => s.close(ok)); }
   await closeQueues(); await db.$disconnect(); redis?.disconnect();
 }
 export const port = () => (media.address() as AddressInfo).port;

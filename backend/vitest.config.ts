@@ -11,7 +11,7 @@ export default defineConfig({
       JWT_ACCESS_SECRET: 'test-only-secret-test-only-secret-000', TOKEN_ENCRYPTION_KEY: 'ab'.repeat(32), LOCAL_STORAGE_DIR: './storage-data/test', PUBLIC_URL: 'http://localhost:5175',
       RAZORPAY_KEY_ID: 'rzp_test_fake', RAZORPAY_KEY_SECRET: 'fake-secret', RAZORPAY_WEBHOOK_SECRET: 'fake-hook', RAZORPAY_API_URL: 'http://127.0.0.1:45872',
       META_APP_ID: '1234567890', META_APP_SECRET: 'fake-meta-secret', META_LOGIN_CONFIG_ID: '555', META_GRAPH_URL: 'http://127.0.0.1:45873',
-      SSRF_TEST_ALLOW: '127.0.0.1:45871',
+      SSRF_TEST_ALLOW: '127.0.0.1:45871', MEDIA_WORKER_URL: 'http://127.0.0.1:45876', MEDIA_WORKER_SECRET: 'fake-media-worker-secret-0123456789',
     },
   },
 });

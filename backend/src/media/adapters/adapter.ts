@@ -1,4 +1,5 @@
 import type { MediaKind } from '../../../generated/prisma/index.js';
+import type { Located } from '../media-worker.js';
 import type { PublicDetails } from './oembed.js';
 
 /** An item that the official API has confirmed to belong to one of the customer's connected accounts. */
@@ -26,6 +27,8 @@ export abstract class PlatformAdapter {
   key(u: URL): string { return plainKey(u); }
   /** Turns a share link into the address that the service itself offers for downloading. */
   resolve(u: URL): URL { return u; }
+  /** Asks which file a page offers, for services whose links are pages and that permit downloads. */
+  async locate(_u: URL, _signal?: AbortSignal): Promise<Located | undefined> { return undefined; }
   /** Title, creator and picture of a public post, from the platform's official service. */
   async details(_u: URL): Promise<PublicDetails> { return {}; }
   /** The platform's own player for a public post, whoever has published it. */

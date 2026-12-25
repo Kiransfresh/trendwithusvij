@@ -13,8 +13,9 @@ final _hosts = [
   ('YOUTUBE', RegExp(r'(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$')), ('FACEBOOK', RegExp(r'(^|\.)(facebook\.com|fb\.com|fb\.watch)$')), ('INSTAGRAM', RegExp(r'(^|\.)(instagram\.com|instagr\.am)$')),
   ('LINKEDIN', RegExp(r'(^|\.)(linkedin\.com|lnkd\.in)$')), ('X', RegExp(r'(^|\.)(x\.com|twitter\.com|t\.co)$')), ('TIKTOK', RegExp(r'(^|\.)tiktok\.com$')), ('GOOGLE_DRIVE', RegExp(r'^(drive|docs)\.google\.com$')), ('DROPBOX', RegExp(r'(^|\.)(dropbox\.com|dropboxusercontent\.com)$')),
   ('CLOUD_STORAGE', RegExp(r'(^|\.)(amazonaws\.com|r2\.dev|r2\.cloudflarestorage\.com|storage\.googleapis\.com|blob\.core\.windows\.net|digitaloceanspaces\.com|backblazeb2\.com)$')), ('WIKIMEDIA', RegExp(r'(^|\.)wikimedia\.org$')),
+  ('INTERNET_ARCHIVE', RegExp(r'(^|\.)archive\.org$')), ('MEDIA_CCC', RegExp(r'(^|\.)media\.ccc\.de$')), ('PEERTUBE', RegExp(r'^(framatube\.org|video\.blender\.org|tilvids\.com|diode\.zone|makertube\.net)$')),
 ];
-const platformNames = {'YOUTUBE': 'YouTube', 'FACEBOOK': 'Facebook', 'INSTAGRAM': 'Instagram', 'LINKEDIN': 'LinkedIn', 'X': 'X', 'TIKTOK': 'TikTok', 'GOOGLE_DRIVE': 'Google Drive', 'DROPBOX': 'Dropbox', 'CLOUD_STORAGE': 'Cloud storage', 'WIKIMEDIA': 'Wikimedia', 'DIRECT': 'Direct file'};
+const platformNames = {'YOUTUBE': 'YouTube', 'FACEBOOK': 'Facebook', 'INSTAGRAM': 'Instagram', 'LINKEDIN': 'LinkedIn', 'X': 'X', 'TIKTOK': 'TikTok', 'GOOGLE_DRIVE': 'Google Drive', 'DROPBOX': 'Dropbox', 'CLOUD_STORAGE': 'Cloud storage', 'WIKIMEDIA': 'Wikimedia', 'INTERNET_ARCHIVE': 'Internet Archive', 'MEDIA_CCC': 'media.ccc.de', 'PEERTUBE': 'PeerTube', 'DIRECT': 'Direct file'};
 const kindNames = {'VIDEO': 'Video', 'IMAGE': 'Image', 'AUDIO': 'Music'};
 IconData kindIcon(Object? kind) => switch (kind) { 'VIDEO' => Icons.movie_outlined, 'IMAGE' => Icons.image_outlined, 'AUDIO' => Icons.music_note_outlined, _ => Icons.link };
 
