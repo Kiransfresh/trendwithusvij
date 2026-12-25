@@ -19,14 +19,13 @@ The live site runs on Hostinger. Railway is a **separate copy with its own empty
    STORAGE_ACCESS_KEY=${{Bucket.ACCESS_KEY_ID}}
    STORAGE_SECRET_KEY=${{Bucket.SECRET_ACCESS_KEY}}
    S3_REGION=${{Bucket.REGION}}
-   JWT_ACCESS_SECRET=<openssl rand -hex 32>
-   TOKEN_ENCRYPTION_KEY=<openssl rand -hex 32>
    ADMIN_EMAIL=<your email>
    ADMIN_PASSWORD=<12 characters or more; delete it after the first start>
    ```
+   `JWT_ACCESS_SECRET` and `TOKEN_ENCRYPTION_KEY` may be set too (both, on both services). Left out, the API makes them at its first start and keeps them in the bucket as `system/keys.json`. Never delete that file.
 4. **Settings → Networking → Generate Domain**, port 3000. The address is used for links by itself; set `FRONTEND_URL` for a domain of your own.
 5. **Settings → Deploy:** health check `/api/v1/health/ready`, restart *On failure*.
-6. **Second service** from the same repository, named `trend-worker`, with the same variables except the `ADMIN_` ones, plus `SERVICE_ROLE=worker`. No domain and no health check; restart *Always*. It must have the same two secrets.
+6. **Second service** from the same repository, named `trend-worker`, with the same variables except the `ADMIN_` ones, plus `SERVICE_ROLE=worker`. No domain and no health check; restart *Always*.
 7. Open `https://<address>/api/v1/health/ready`: database, redis and storage show `ok`. The worker appears in the administration.
 
 Optional values (Razorpay, Meta, Google, email) are in [CONFIGURATION.md](CONFIGURATION.md). Razorpay and Meta each need the new address registered on their side before they work there.
