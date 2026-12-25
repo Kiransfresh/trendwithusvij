@@ -72,7 +72,7 @@ export async function evaluateUrl(raw: string, rights: RightsBasis | null, userI
       const own = p!.enabled && p!.mode === 'OWNER_API' && rights ? await adapter.findOwn(userId, u) : undefined;
       if (own) { assertWithinPlatform(p, own.kind, null, Infinity); return { ...own, platformId, status: 'AUTHORIZED', statusCode: null, statusReason: null }; }
       const readable = p!.enabled && p!.mode === 'METADATA_ONLY';
-      const found = readable ? await adapter.details(u) : {}, facts = { platformId, ...found, title: found.title ?? title };
+      const found = readable ? await adapter.details(u) : {}, facts = { platformId, ...found, title: (found.title ?? `${p!.name} post ${title}`).slice(0, 255) };
       if (found.access === 'MISSING') return { ...facts, status: 'UNSUPPORTED', statusCode: 'POST_NOT_FOUND', statusReason: `${p!.name} has no public post at this link. It may be private or deleted.` };
       return { ...facts, status: readable ? 'METADATA_ONLY' : 'UNAUTHORIZED', statusCode: 'PLATFORM_NOT_PERMITTED', statusReason: NOT_AVAILABLE };
     }

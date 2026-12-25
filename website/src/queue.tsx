@@ -19,7 +19,7 @@ export function Badge({ s }: { s: State }) { const [Icon, label, tone] = badges[
 export const jobState = (j: JobRow): State => (j.status === 'PROCESSING' && j.bytesDownloaded > 0 ? 'DOWNLOADING' : j.status);
 export const mediaState = (m: Media): State => ({ CHECKING: 'VALIDATING', READY_TO_DOWNLOAD: 'READY', PREVIEW_AVAILABLE: 'PREVIEW', CREATOR_PERMISSION_REQUIRED: 'PERMISSION', PLATFORM_DOWNLOAD_RESTRICTED: 'RESTRICTED', UNSUPPORTED_URL: 'UNSUPPORTED', CHECK_FAILED: 'FAILED', DOWNLOAD_COMPLETED: 'COMPLETED' } as const)[m.outcome];
 
-const tall = new Set(['INSTAGRAM', 'X', 'LINKEDIN']);
+const tall = new Set(['INSTAGRAM', 'X', 'LINKEDIN']); // Posts that show text and a picture below each other.
 /** The platform's own player. It is loaded only after a click, because the platform then sees the visit. */
 export function OfficialPlayer({ m }: { m: Media }) {
   const [open, setOpen] = useState(false);
