@@ -20,7 +20,7 @@ class Legal extends ConsumerWidget {
       ('Who we are', 'TREND WITH US is operated by KVKM SOLUTIONS.'),
       ('What we store', 'Your name and email, a protected form of your password, the links you add and the rights you confirm, the files you save, your download counts, payments, messages to support, and the devices you sign in with, including their IP address.'),
       ('Why', 'To run your account, apply plan limits, take payments, keep the service secure and answer you.'),
-      ('Who else is involved', 'Razorpay processes payments; we never see your card or UPI details. If you choose them, Google confirms your sign-in, Meta shares your own Facebook Page and Instagram media, and Firebase delivers notifications. Files are held with our storage provider.'),
+      ('Who else is involved', 'Razorpay processes payments; we never see your card or UPI details. If you choose them, Google confirms your sign-in, Meta shares your own Facebook Page and Instagram media, previews of public posts open at their platform, and Firebase delivers notifications. Files are held with our storage provider.'),
       ('How long', 'Files are deleted ${keep is num && keep > 0 ? 'after $keep days' : 'after the period shown in the app'}. Other data is kept until you delete your account. Payment records are then kept without your personal details.'),
       ('Your choices', 'You can download a copy of your data or delete your account at any time under Profile, Privacy and your data.'),
     ];

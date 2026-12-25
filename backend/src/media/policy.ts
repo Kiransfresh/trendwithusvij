@@ -55,7 +55,7 @@ export function sentName(header: string | undefined) {
   return name?.trim().slice(0, 255) || undefined;
 }
 
-type Verdict = Pick<Prisma.MediaItemUncheckedCreateInput, 'status' | 'statusCode' | 'statusReason' | 'title' | 'kind' | 'contentType' | 'sizeBytes' | 'platformId' | 'thumbnailUrl' | 'externalId' | 'connectedAccountId'>;
+type Verdict = Pick<Prisma.MediaItemUncheckedCreateInput, 'status' | 'statusCode' | 'statusReason' | 'title' | 'kind' | 'contentType' | 'sizeBytes' | 'platformId' | 'thumbnailUrl' | 'author' | 'access' | 'externalId' | 'connectedAccountId'>;
 /** Errors that mean "not allowed", as opposed to "not a file we know" or "try again". */
 const DENIED = ['PLATFORM_NOT_PERMITTED', 'RIGHTS_REQUIRED', 'BLOCKED_ADDRESS', 'SOURCE_DENIED', 'RECONNECT_REQUIRED', 'NOT_OWNER'];
 
@@ -72,7 +72,9 @@ export async function evaluateUrl(raw: string, rights: RightsBasis | null, userI
       const own = p!.enabled && p!.mode === 'OWNER_API' && rights ? await adapter.findOwn(userId, u) : undefined;
       if (own) { assertWithinPlatform(p, own.kind, null, Infinity); return { ...own, platformId, status: 'AUTHORIZED', statusCode: null, statusReason: null }; }
       const readable = p!.enabled && p!.mode === 'METADATA_ONLY';
-      return { title, platformId, status: readable ? 'METADATA_ONLY' : 'UNAUTHORIZED', statusCode: 'PLATFORM_NOT_PERMITTED', statusReason: NOT_AVAILABLE, ...(readable ? await adapter.details(u) : {}) };
+      const found = readable ? await adapter.details(u) : {}, facts = { platformId, ...found, title: found.title ?? title };
+      if (found.access === 'MISSING') return { ...facts, status: 'UNSUPPORTED', statusCode: 'POST_NOT_FOUND', statusReason: `${p!.name} has no public post at this link. It may be private or deleted.` };
+      return { ...facts, status: readable ? 'METADATA_ONLY' : 'UNAUTHORIZED', statusCode: 'PLATFORM_NOT_PERMITTED', statusReason: NOT_AVAILABLE };
     }
     if (!rights) throw new MediaError('RIGHTS_REQUIRED', 'Confirm that you have the right to download this media.');
     const r = await safeGet(adapter.resolve(u).href, { headers: { range: `bytes=0-${SNIFF_BYTES - 1}` }, onHop: assertDirectAllowed });
@@ -83,7 +85,7 @@ export async function evaluateUrl(raw: string, rights: RightsBasis | null, userI
     const total = Number(r.headers['content-range']?.split('/')[1] ?? (r.status === 200 ? r.headers['content-length'] : NaN));
     const size = Number.isSafeInteger(total) && total > 0 ? total : null;
     assertWithinPlatform(p, type.kind, size, (await getSettings())['limits.maxFileSizeMb']);
-    return { title, platformId, status: 'AUTHORIZED', statusCode: null, statusReason: null, kind: type.kind, contentType: type.contentType, sizeBytes: size };
+    return { title, platformId, access: 'PUBLIC', status: 'AUTHORIZED', statusCode: null, statusReason: null, kind: type.kind, contentType: type.contentType, sizeBytes: size };
   } catch (e) {
     if (!(e instanceof MediaError)) throw e;
     const status = DENIED.includes(e.code) ? 'UNAUTHORIZED' : e.transient || e.code.startsWith('SOURCE_') ? 'FAILED' : 'UNSUPPORTED';
@@ -94,13 +96,36 @@ export async function evaluateUrl(raw: string, rights: RightsBasis | null, userI
 export const withPlatform = { platform: true } as const;
 type WithPlatform = MediaItem & { platform?: Platform | null };
 export const presentPlatform = (p: Platform | null | undefined) => (p ? { code: p.code, name: p.name } : null);
-export function presentMedia(m: WithPlatform) {
+/** What the customer can do with a link. Shown as the status in the website and the app. */
+export type Outcome = 'CHECKING' | 'READY_TO_DOWNLOAD' | 'PREVIEW_AVAILABLE' | 'CREATOR_PERMISSION_REQUIRED' | 'PLATFORM_DOWNLOAD_RESTRICTED' | 'UNSUPPORTED_URL' | 'CHECK_FAILED' | 'DOWNLOAD_COMPLETED';
+const ASK_CREATOR = ['RIGHTS_REQUIRED', 'SOURCE_DENIED', 'NOT_OWNER', 'RECONNECT_REQUIRED'];
+function outcomeOf(m: WithPlatform, embedUrl: string | null, saved: boolean): Outcome {
+  if (saved) return 'DOWNLOAD_COMPLETED';
+  if (m.status === 'PENDING') return 'CHECKING';
+  if (m.status === 'AUTHORIZED') return 'READY_TO_DOWNLOAD';
+  if (m.access === 'LIMITED' || ASK_CREATOR.includes(m.statusCode ?? '')) return 'CREATOR_PERMISSION_REQUIRED';
+  if (m.status === 'FAILED') return 'CHECK_FAILED';
+  if (m.status === 'UNSUPPORTED' || m.statusCode === 'BLOCKED_ADDRESS') return 'UNSUPPORTED_URL';
+  return embedUrl ? 'PREVIEW_AVAILABLE' : 'PLATFORM_DOWNLOAD_RESTRICTED';
+}
+/** The platform's own player. A platform that an administrator has blocked or switched off shows none. */
+function embedFor(m: WithPlatform) {
+  const p = m.platform, u = URL.parse(m.sourceUrl);
+  return p && u && p.enabled && p.mode !== 'BLOCKED' && m.access !== 'LIMITED' && (m.status === 'METADATA_ONLY' || m.status === 'UNAUTHORIZED') ? adapterFor(p.code).embed(u) : null;
+}
+export function presentMedia(m: WithPlatform, saved = false) {
+  const embedUrl = embedFor(m), outcome = outcomeOf(m, embedUrl, saved), ok = m.status === 'AUTHORIZED';
   const refused = m.status === 'UNAUTHORIZED' || m.status === 'METADATA_ONLY';
   const resolved = m.platform ? adapterFor(m.platform.code) : undefined;
   return {
     id: m.id, batchId: m.batchId, sourceUrl: m.sourceUrl, platform: presentPlatform(m.platform), title: m.title, kind: m.kind, contentType: m.contentType,
     sizeBytes: m.sizeBytes === null ? null : Number(m.sizeBytes), thumbnailUrl: m.thumbnailUrl, status: m.status, statusCode: m.statusCode,
-    statusReason: m.statusReason, nextStep: refused && m.platform ? resolved?.nextStep ?? m.platform.notes : null,
+    statusReason: m.statusReason, outcome, author: m.author, embedUrl,
+    resolution: {
+      access: m.externalId ? 'OWN_ACCOUNT' : m.access ?? 'UNKNOWN', metadata: !!(m.author || m.thumbnailUrl || ok), format: m.contentType, downloadable: ok, reason: m.statusReason,
+      permission: ok ? 'ALLOWED' : outcome === 'CREATOR_PERMISSION_REQUIRED' ? 'CREATOR' : outcome === 'PREVIEW_AVAILABLE' || outcome === 'PLATFORM_DOWNLOAD_RESTRICTED' ? 'PLATFORM_RESTRICTED' : 'UNKNOWN',
+    },
+    nextStep: refused && m.platform ? resolved?.nextStep ?? m.platform.notes : null,
     /** Set only when the pasted link itself is the file. */
     previewUrl: m.status === 'AUTHORIZED' && !m.externalId && (!m.platform || m.platform.code === 'CLOUD_STORAGE') ? m.sourceUrl : null,
     rightsBasis: m.rightsBasis, createdAt: m.createdAt,

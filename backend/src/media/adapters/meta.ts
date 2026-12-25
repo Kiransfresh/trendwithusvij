@@ -17,6 +17,7 @@ abstract class MetaAdapter extends PlatformAdapter {
 }
 export class FacebookAdapter extends MetaAdapter {
   readonly codes = ['FACEBOOK'];
+  override embed(u: URL) { const id = this.itemId(u); return id ? `https://www.facebook.com/plugins/video.php?${new URLSearchParams({ href: `https://www.facebook.com/watch/?v=${id}`, show_text: 'false' })}` : null; }
   override readonly nextStep = 'If it is on your own Page, connect that Page and import it. Otherwise ask the owner for the file.';
   protected itemId(u: URL) {
     const v = u.searchParams.get('v');
@@ -27,4 +28,5 @@ export class InstagramAdapter extends MetaAdapter {
   readonly codes = ['INSTAGRAM'];
   override readonly nextStep = 'If it is on your own professional account, connect that account and import it. Otherwise ask the owner for the file.';
   protected itemId(u: URL) { return u.pathname.match(/\/(?:p|reels?|tv)\/([\w-]+)/)?.[1]; }
+  override embed(u: URL) { const id = this.itemId(u); return id ? `https://www.instagram.com/p/${id}/embed/` : null; }
 }

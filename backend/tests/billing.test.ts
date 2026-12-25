@@ -102,6 +102,15 @@ describe('admin controls', () => {
     await a.patch(`/tickets/${t.id}`, { reply: 'Fixed now.', status: 'ANSWERED' }).expect(200); expect((await u.get('/notifications')).body.unread).toBe(1);
     await a.post(`/users/${u.id}/subscription-days`, { planCode: 'DAILY_UNLIMITED', days: 2, reason: 'Goodwill' }).expect(200); expect((await u.get('/me')).body.usage.plan.code).toBe('DAILY_UNLIMITED');
   });
+  it('lists announcements and counts phones', async () => {
+    const [u, a, viewer] = [await newUser(), await newAdmin('SUPER_ADMIN'), await newAdmin('VIEWER')];
+    const before = (await a.get('/notifications').expect(200)).body;
+    await u.put('/me/push-token', { token: 'test-phone-token' }).expect(204);
+    await a.post('/notifications', { audience: 'ALL', title: 'Hello', body: 'A message.' }).expect(202);
+    const now = (await a.get('/notifications').expect(200)).body;
+    expect(now).toMatchObject({ phones: before.phones + 1, total: before.total + 1, pushReady: false }); expect(now.items[0]).toMatchObject({ audience: 'ALL', title: 'Hello', body: 'A message.' });
+    await viewer.get('/notifications').expect(403);
+  });
   it('publishes documentation and health', async () => {
     const d = (await request(app).get('/api/v1/openapi.json').expect(200)).body; expect(Object.keys(d.paths).length).toBeGreaterThan(60);
     expect((await request(app).get('/api/v1/health/ready').expect(200)).body).toMatchObject({ database: 'ok', redis: 'ok', storage: 'ok' });

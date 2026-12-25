@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../motion.dart';
+import '../pay.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../ui.dart';
@@ -22,7 +23,7 @@ class Shell extends ConsumerWidget {
       canPop: at == 0, onPopInvokedWithResult: (done, _) { if (!done) go(0); },
       child: GlassPage(
         appBar: AppBar(title: const Brand(size: 17), titleSpacing: 16, actions: [
-          IconButton(tooltip: 'Premium', onPressed: () => push(context, const Premium()), icon: const Icon(Icons.auto_awesome_outlined)),
+          IconButton(tooltip: ref.watch(sellsProvider) ? 'Premium' : 'Your plan', onPressed: () => push(context, const Premium()), icon: const Icon(Icons.auto_awesome_outlined)),
           IconButton(tooltip: unread > 0 ? 'Notifications, $unread unread' : 'Notifications', onPressed: () => push(context, const Notifications()), icon: Badge(isLabelVisible: unread > 0, backgroundColor: C.accent, child: const Icon(Icons.notifications_none))), const SizedBox(width: 4),
         ]),
         body: SlideSwap(index: at, child: const [Home(), Add(), Downloads(), Gallery(), Profile()][at]),

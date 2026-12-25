@@ -55,12 +55,22 @@ class Verdict extends StatelessWidget {
   final Json m;
   @override
   Widget build(BuildContext context) {
-    final (icon, label, color) = m['statusCode'] == 'INVALID_URL' ? (Icons.link_off, 'Not a link', C.warn) : switch (m['status']) {
-      'AUTHORIZED' => (Icons.check_circle_outline, 'Ready', C.success), 'METADATA_ONLY' || 'UNAUTHORIZED' => (Icons.block, 'Permission restricted', C.warn),
-      'UNSUPPORTED' => (Icons.help_outline, 'Unsupported', C.warn), 'PENDING' => (Icons.hourglass_empty, 'Checking', C.muted), _ => (Icons.error_outline, 'Could not be checked', C.danger),
+    final (icon, label, color) = switch (m['outcome']) {
+      'READY_TO_DOWNLOAD' => (Icons.check_circle_outline, 'Ready to download', C.success), 'DOWNLOAD_COMPLETED' => (Icons.check_circle, 'Download completed', C.success),
+      'PREVIEW_AVAILABLE' => (Icons.visibility_outlined, 'Preview available', C.secondary), 'CREATOR_PERMISSION_REQUIRED' => (Icons.lock_outline, 'Creator permission required', C.warn),
+      'PLATFORM_DOWNLOAD_RESTRICTED' => (Icons.block, 'Platform download restricted', C.warn), 'UNSUPPORTED_URL' => (Icons.help_outline, 'Unsupported URL', C.warn),
+      'CHECKING' => (Icons.hourglass_empty, 'Checking', C.muted), _ => (Icons.error_outline, 'Could not be checked', C.danger),
     };
     return Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 16, color: color), const SizedBox(width: 6), Flexible(child: Text(label, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w600)))]);
   }
+}
+
+/// Opens a public post in its platform's own player, in the browser or the platform's app.
+class PreviewButton extends StatelessWidget {
+  const PreviewButton(this.m, {super.key});
+  final Json m;
+  @override
+  Widget build(BuildContext context) => m['embedUrl'] == null ? const SizedBox.shrink() : Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.only(top: 6), child: LinkText('Watch on ${(m['platform'] as Json)['name']}', onTap: () => openLink(context, '${m['sourceUrl']}'))));
 }
 
 /// One checked link, before it is downloaded.
@@ -76,10 +86,11 @@ class MediaRow extends StatelessWidget {
     return Panel(padding: const EdgeInsets.all(13), border: chosen == true ? C.secondary : C.line, onTap: onChosen == null ? null : () => onChosen!(!chosen!), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       thumb == null ? icon : ClipRRect(borderRadius: BorderRadius.circular(13), child: Image.network(thumb, width: 44, height: 44, fit: BoxFit.cover, errorBuilder: (_, _, _) => icon)), const SizedBox(width: 13),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${m['title']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)), const SizedBox(height: 4), Verdict(m),
+        Text('${m['title']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)), if (m['author'] != null) Text('By ${m['author']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: mutedText.copyWith(fontSize: 13)), const SizedBox(height: 4), Verdict(m),
         if (ok) Padding(padding: const EdgeInsets.only(top: 3), child: Text('${kindNames[m['kind']] ?? 'File'}, ${bytes(m['sizeBytes'] as num?)}', style: mutedText.copyWith(fontSize: 13)))
         else if (why != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text('$why', style: const TextStyle(fontSize: 13))),
         if (next != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text('$next', style: mutedText.copyWith(fontSize: 13))),
+        PreviewButton(m),
       ])),
       if (onChosen != null) Semantics(label: 'Choose ${m['title']}', child: Checkbox(value: chosen, onChanged: (v) => onChosen!(v!))),
     ]));
@@ -113,7 +124,7 @@ class JobRow extends StatelessWidget {
     final when = dateTime('${j['finishedAt'] ?? j['createdAt']}'), from = platformNames[(j['platform'] as Json?)?['code']];
     final line = switch (status) {
       'QUEUED' => 'Queued, ${bytes(size)}', 'PROCESSING' => (j['bytesDownloaded'] as num) == 0 ? 'Processing' : 'Downloading, ${bytes(j['bytesDownloaded'] as num)}${size == null ? '' : ' of ${bytes(size)}'}${speed == null ? '' : ', ${bytes(speed)}/s'}',
-      'COMPLETED' => 'Completed, $when${size == null ? '' : ', ${bytes(size)}'}', 'CANCELLED' => 'Cancelled, $when', _ => '${j['errorMessage'] ?? 'Failed'}',
+      'COMPLETED' => 'Download completed, $when${size == null ? '' : ', ${bytes(size)}'}', 'CANCELLED' => 'Cancelled, $when', _ => '${j['errorMessage'] ?? 'Failed'}',
     };
     final button = switch (status) {
       'QUEUED' || 'PROCESSING' => IconButton(tooltip: 'Cancel $title', icon: const Icon(Icons.close), onPressed: busy ? null : () => onAct('cancel')),

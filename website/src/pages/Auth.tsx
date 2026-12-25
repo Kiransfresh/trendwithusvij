@@ -31,7 +31,7 @@ function Google() {
     }).catch(() => {});
   }, [id, go]);
   if (!id) return null;
-  return <><div className="flex items-center gap-3 text-sm text-muted"><hr className="flex-1 border-line" />or<hr className="flex-1 border-line" /></div><div ref={el} className="grid min-h-11 justify-center" />{m.error && <Alert>{errorText(m.error)}</Alert>}</>;
+  return <><div className="flex items-center gap-3 text-sm text-muted"><hr className="flex-1 border-line" />or<hr className="flex-1 border-line" /></div><div ref={el} className="grid min-h-11 justify-center [color-scheme:light]" />{m.error && <Alert>{errorText(m.error)}</Alert>}</>;
 }
 const values = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>; };
 

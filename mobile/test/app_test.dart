@@ -39,7 +39,7 @@ void main() {
   });
 
   testWidgets('a link needs confirmed rights before it is checked, then can be downloaded', (t) async {
-    s.on['POST /media/validate'] = (_) => FakeServer.json({'id': 'm', 'sourceUrl': 'https://example.com/a.jpg', 'title': 'a.jpg', 'kind': 'IMAGE', 'contentType': 'image/jpeg', 'sizeBytes': 2048, 'thumbnailUrl': null, 'status': 'AUTHORIZED', 'statusReason': null});
+    s.on['POST /media/validate'] = (_) => FakeServer.json({'id': 'm', 'sourceUrl': 'https://example.com/a.jpg', 'title': 'a.jpg', 'kind': 'IMAGE', 'contentType': 'image/jpeg', 'sizeBytes': 2048, 'thumbnailUrl': null, 'status': 'AUTHORIZED', 'outcome': 'READY_TO_DOWNLOAD', 'statusReason': null});
     await t.open(s); await t.hit(nav('Add media'));
     await t.enterText(find.byKey(const Key('link')), 'https://example.com/a.jpg'); await t.hit(find.byKey(const Key('check')));
     expect(find.text('Please confirm that you have the right to use this media.'), findsOneWidget); expect(s.log, isNot(contains('POST /media/validate')));
@@ -50,10 +50,10 @@ void main() {
     await t.close();
   });
   testWidgets('a source that forbids downloads shows why and has no download button', (t) async {
-    s.on['POST /media/validate'] = (_) => FakeServer.json({'id': 'm', 'sourceUrl': 'https://youtube.com/watch?v=1', 'title': 'A video', 'kind': 'VIDEO', 'contentType': null, 'sizeBytes': null, 'thumbnailUrl': null, 'status': 'METADATA_ONLY', 'statusReason': 'YouTube does not permit downloads.', 'nextStep': 'Use YouTube Studio for your own videos.'});
+    s.on['POST /media/validate'] = (_) => FakeServer.json({'id': 'm', 'sourceUrl': 'https://youtube.com/watch?v=1', 'title': 'A video', 'kind': 'VIDEO', 'contentType': null, 'sizeBytes': null, 'thumbnailUrl': null, 'status': 'METADATA_ONLY', 'outcome': 'PREVIEW_AVAILABLE', 'author': 'jawed', 'platform': {'code': 'YOUTUBE', 'name': 'YouTube'}, 'embedUrl': 'https://www.youtube-nocookie.com/embed/x', 'statusReason': 'YouTube does not permit downloads.', 'nextStep': 'Use YouTube Studio for your own videos.'});
     await t.open(s); await t.hit(nav('Add media'));
     await t.enterText(find.byKey(const Key('link')), 'https://youtube.com/watch?v=1'); await t.hit(find.byKey(const Key('sure'))); await t.hit(find.byKey(const Key('check')));
-    expect(find.text('Permission restricted'), findsOneWidget); expect(find.text('YouTube does not permit downloads.'), findsOneWidget); expect(find.text('Use YouTube Studio for your own videos.'), findsOneWidget); expect(find.byKey(const Key('download')), findsNothing);
+    expect(find.text('Preview available'), findsOneWidget); expect(find.text('By jawed'), findsOneWidget); expect(find.text('Watch on YouTube'), findsOneWidget); expect(find.text('YouTube does not permit downloads.'), findsOneWidget); expect(find.text('Use YouTube Studio for your own videos.'), findsOneWidget); expect(find.byKey(const Key('download')), findsNothing);
     await t.close();
   });
   testWidgets('own accounts can be connected and browsed, and several items imported together', (t) async {
@@ -117,6 +117,12 @@ void main() {
     await t.hit(find.byTooltip('Premium')); await t.hit(find.byTooltip('One day more')); await t.hit(find.text('Buy for ₹10'));
     expect(s.sent['POST /payments/orders'], {'planCode': 'DAILY_MINI', 'days': 2}); expect(seen!['order_id'], 'order_1');
     expect(s.sent['POST /payments/verify'], {'orderId': 'order_1', 'paymentId': 'pay_1', 'signature': 'sig'}); expect(find.text('Daily Mini is active.'), findsOneWidget);
+    await t.close();
+  });
+  testWidgets('the Google Play build sells nothing and shows no prices', (t) async {
+    final s = FakeServer(); await t.open(s, sells: false);
+    expect(find.text('Upgrade'), findsNothing); expect(find.textContaining('₹'), findsNothing); expect(find.textContaining('Try Dail'), findsNothing);
+    await t.hit(find.byTooltip('Your plan')); expect(find.text('Free'), findsWidgets); expect(find.byKey(const Key('coupon')), findsNothing); expect(find.textContaining('Buy'), findsNothing); expect(find.text('₹0'), findsNothing); expect(find.text('Apply'), findsNothing); expect(find.text('Daily Unlimited'), findsNothing);
     await t.close();
   });
   testWidgets('a coupon changes the price that the server confirms, and goes with the order', (t) async {

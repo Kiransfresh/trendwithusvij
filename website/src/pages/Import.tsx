@@ -7,11 +7,11 @@ import { api, type Batch, type BatchHead, type Media, type Queued } from '../api
 import { bytes, plural } from '../format';
 import { Title } from '../Layout';
 import { kindName, PlatformIcon, platformNames, readLinks } from '../platforms';
-import { Badge, mediaState, Row, useJobActions } from '../queue';
+import { Badge, mediaState, OfficialPlayer, Row, useJobActions } from '../queue';
 import { useConfig, useMe } from '../session';
 import { Alert, Bar, Button, buttonClass, Card, cx, errorText, inputClass, LoadError, Loading, Tabs, useToast } from '../ui';
 
-const RIGHTS = [['OWN_CONTENT', 'I created it'], ['LICENSED', 'I have a licence or written permission'], ['PUBLIC_DOMAIN', 'It is in the public domain'], ['CREATOR_EXPORT', 'It is from my own creator export']] as const;
+const RIGHTS = [['OWN_CONTENT', 'I created it'], ['LICENSED', 'The creator allows it (licence, permission or shared download)'], ['PUBLIC_DOMAIN', 'It is in the public domain'], ['CREATOR_EXPORT', 'It is from my own creator export']] as const;
 
 export function useQueued() {
   const qc = useQueryClient(), toast = useToast();
@@ -30,7 +30,7 @@ function Preview({ m }: { m: Media }) {
     <Card aria-live="polite">
       <div className="flex flex-col gap-5 sm:flex-row">
         {ok && shown ? <div className="grid aspect-video w-full place-items-center overflow-hidden rounded-xl bg-bg sm:w-64">{m.kind === 'VIDEO' ? <video src={shown} controls preload="metadata" className="size-full object-contain" /> : m.kind === 'AUDIO' ? <audio src={shown} controls preload="metadata" className="w-full px-3" /> : <img src={shown} alt="" referrerPolicy="no-referrer" className="size-full object-contain" />}</div> : m.thumbnailUrl && <img src={m.thumbnailUrl} alt="" referrerPolicy="no-referrer" className="aspect-video w-full rounded-xl object-cover sm:w-64" />}
-        <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><PlatformIcon code={m.platform?.code} kind={m.kind} className="size-5" /><Badge s={mediaState(m)} /></div><h2 className="mt-2 break-words text-lg font-semibold">{m.title}</h2><p className="mt-1 text-sm text-muted">{ok ? `${m.kind ? kindName[m.kind] : 'File'}, ${bytes(m.sizeBytes)}` : m.statusReason}</p>{m.nextStep && <p className="mt-2 text-sm">{m.nextStep}</p>}
+        <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><PlatformIcon code={m.platform?.code} kind={m.kind} className="size-5" /><Badge s={mediaState(m)} /></div><h2 className="mt-2 break-words text-lg font-semibold">{m.title}</h2>{m.author && <p className="text-sm">By {m.author}</p>}<p className="mt-1 text-sm text-muted">{ok ? `${m.kind ? kindName[m.kind] : 'File'}, ${bytes(m.sizeBytes)}` : m.statusReason}</p>{m.nextStep && <p className="mt-2 text-sm">{m.nextStep}</p>}<OfficialPlayer m={m} />
           {go.error && <div className="mt-3"><Alert>{errorText(go.error)}</Alert></div>}{ok && <Button className="mt-4" busy={go.isPending} onClick={() => go.mutate()}><Download className="size-4" />Download</Button>}{m.status === 'UNAUTHORIZED' && <OwnAccountHelp url={m.sourceUrl} />}</div>
       </div>
     </Card>
@@ -83,8 +83,8 @@ export function Add() {
             </div>
             {mode === 'links' && !file && l.unique.length > 0 && <ul aria-label="Recognised sources" className="flex flex-wrap gap-2">{l.by.map(([c, n]) => <li key={c} className="inline-flex animate-rise items-center gap-2 rounded-full bg-raised px-3 py-1.5 text-sm"><PlatformIcon code={c} className="size-4" />{platformNames[c]}<strong className="tabular-nums">{n}</strong></li>)}{l.invalid > 0 && <li className="inline-flex items-center gap-2 rounded-full bg-raised px-3 py-1.5 text-sm text-warn">Not a link<strong className="tabular-nums">{l.invalid}</strong></li>}</ul>}
             {locked ? <div className="flex flex-wrap items-center gap-4 rounded-2xl bg-raised p-4"><Lock className="size-5 text-secondary" aria-hidden /><p className="flex-1 basis-56"><strong className="block">Several links at once are part of the Daily plans</strong><span className="text-sm text-muted">On the Free plan, add one link at a time.</span></p><Link to="/premium" className={buttonClass('primary', true)}>See plans</Link></div> : <>
-              <div className="grid items-end gap-4 md:grid-cols-2">{mode === 'links' && <div><label htmlFor={`${ids}r`} className="mb-1.5 block text-sm font-medium">Why may you use this media?</label><select id={`${ids}r`} value={basis} onChange={(e) => setBasis(e.target.value)} className={inputClass}>{RIGHTS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></div>}
-                <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} required className="size-5 shrink-0 accent-primary" />I confirm that I have the right to download and store this media.</label></div>
+              <div className="grid items-end gap-4 md:grid-cols-2">{mode === 'links' && <div><label htmlFor={`${ids}r`} className="mb-1.5 block text-sm font-medium">If it can be downloaded, why may you save it?</label><select id={`${ids}r`} value={basis} onChange={(e) => setBasis(e.target.value)} className={inputClass}>{RIGHTS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></div>}
+                <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} required className="size-5 shrink-0 accent-primary" />{mode === 'files' ? 'I confirm that I have the right to store this media.' : 'I will only download media that I have the right to save.'}</label></div>
               {l.unique.length > max && !file && <Alert>Up to {max} links can be checked at once. Remove {l.unique.length - max}.</Alert>}
               {submit.error && <Alert>{errorText(submit.error)}</Alert>}
               <Button type="submit" busy={submit.isPending} disabled={!ready || (!file && l.unique.length > max)} className="min-h-12 text-base">{mode === 'files' ? 'Add to gallery' : file ? 'Check this list' : l.unique.length > 1 ? `Check ${l.unique.length} links` : 'Check link'}</Button></>}
@@ -129,7 +129,7 @@ export function BatchPage() {
         <div className="w-full sm:w-80"><Tabs label="Show" value={show} onChange={setShow} items={[{ id: 'all', label: `All ${b.items.length}` }, { id: 'ready', label: `Ready ${c.ready + c.checking}` }, { id: 'problem', label: `Not available ${b.items.length - c.ready - c.checking}` }]} /></div>
         {!checking && free.length > 0 && <><label className="flex min-h-10 items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-primary" checked={chosen.length === free.length} ref={(e) => { if (e) e.indeterminate = chosen.length > 0 && chosen.length < free.length; }} onChange={(e) => setOff(new Set(e.target.checked ? [] : free.map((i) => i.id)))} />Choose all ready</label><Button className="ml-auto" busy={go.isPending} disabled={!chosen.length} onClick={() => go.mutate(chosen.map((i) => i.id))}><Download className="size-4" />Download {plural(chosen.length, 'item')}</Button></>}
       </div>
-      <ul className="grid gap-2">{rows.map((i) => <Row key={i.id} item={i} job={i.job} actions={actions} select={!checking && i.status === 'AUTHORIZED' && !i.job ? { checked: !off.has(i.id), onChange: (on) => toggle(i.id, on) } : undefined}>{i.statusReason && i.status !== 'AUTHORIZED' && <p className="mt-1 text-sm">{i.statusReason}{i.nextStep && <span className="mt-1 block text-muted">{i.nextStep}</span>}</p>}</Row>)}</ul>
+      <ul className="grid gap-2">{rows.map((i) => <Row key={i.id} item={i} job={i.job} actions={actions} select={!checking && i.status === 'AUTHORIZED' && !i.job ? { checked: !off.has(i.id), onChange: (on) => toggle(i.id, on) } : undefined}>{i.statusReason && i.status !== 'AUTHORIZED' && <p className="mt-1 text-sm">{i.statusReason}{i.nextStep && <span className="mt-1 block text-muted">{i.nextStep}</span>}</p>}<OfficialPlayer m={i} /></Row>)}</ul>
       {!rows.length && <p className="py-10 text-center text-muted">Nothing here.</p>}
       {!checking && c.restricted > 0 && <div className="mt-6"><ConnectedAccounts /></div>}
       <Link to="/add" className={cx(buttonClass('quiet'), 'mt-6')}><ListPlus className="size-4" />Add more links</Link>

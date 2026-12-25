@@ -1,7 +1,7 @@
 name: trend_with_us
 description: "TREND WITH US, the media library and authorized downloader by KVKM SOLUTIONS."
 publish_to: 'none'
-version: 1.2.0+3
+version: 1.4.0+5
 
 environment:
   sdk: ^3.12.2

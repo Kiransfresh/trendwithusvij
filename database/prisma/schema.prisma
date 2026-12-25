@@ -221,6 +221,10 @@ model MediaItem {
   contentType        String?      @db.VarChar(100)
   sizeBytes          BigInt?
   thumbnailUrl       String?      @db.Text
+  /// The creator's name, when the platform's official service gives it.
+  author             String?      @db.VarChar(191)
+  /// PUBLIC, LIMITED (private or sharing switched off) or MISSING. Empty when the platform does not tell.
+  access             String?      @db.VarChar(10)
   status             MediaStatus  @default(PENDING)
   statusReason       String?      @db.VarChar(255)
   statusCode         String?      @db.VarChar(40)

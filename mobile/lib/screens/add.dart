@@ -6,6 +6,7 @@ import '../api.dart';
 import '../format.dart';
 import '../media.dart';
 import '../motion.dart';
+import '../pay.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../ui.dart';
@@ -13,7 +14,7 @@ import 'player.dart';
 import 'premium.dart';
 import 'profile.dart';
 
-const _rights = {'OWN_CONTENT': 'I created it', 'LICENSED': 'I have a licence or written permission', 'PUBLIC_DOMAIN': 'It is in the public domain', 'CREATOR_EXPORT': 'It is from my own creator export'};
+const _rights = {'OWN_CONTENT': 'I created it', 'LICENSED': 'The creator allows it (licence, permission or shared download)', 'PUBLIC_DOMAIN': 'It is in the public domain', 'CREATOR_EXPORT': 'It is from my own creator export'};
 
 class Add extends ConsumerStatefulWidget {
   const Add({super.key});
@@ -83,10 +84,10 @@ class _AddState extends ConsumerState<Add> with Runs {
             for (final e in links.by.entries) _Chip(PlatformIcon(e.key, size: 16), platformNames[e.key]!, e.value), if (links.invalid > 0) _Chip(const Icon(Icons.link_off, size: 16, color: C.warn), 'Not a link', links.invalid),
           ])),
         ], gap,
-        if (locked) Empty(icon: Icons.lock_outline, title: 'Several links at once are part of the Daily plans', text: 'On the Free plan, add one link at a time.', action: Btn('See plans', onTap: () => push(context, const Premium())))
+        if (locked) Empty(icon: Icons.lock_outline, title: ref.watch(sellsProvider) ? 'Several links at once are part of the Daily plans' : 'Your plan takes one link at a time', text: ref.watch(sellsProvider) ? 'On the Free plan, add one link at a time.' : 'Remove the other links to continue.', action: Btn(ref.watch(sellsProvider) ? 'See plans' : 'Your plan', onTap: () => push(context, const Premium())))
         else ...[
-          if (!_own) ...[Labeled('Why may you use this media?', child: DropdownButtonFormField<String>(initialValue: _basis, isExpanded: true, dropdownColor: C.solid, items: [for (final r in _rights.entries) DropdownMenuItem(value: r.key, child: Text(r.value, overflow: TextOverflow.ellipsis))], onChanged: (v) => setState(() => _basis = v!))), const SizedBox(height: 8)],
-          CheckboxListTile(key: const Key('sure'), value: _sure, onChanged: (v) => setState(() => _sure = v!), controlAffinity: ListTileControlAffinity.leading, contentPadding: EdgeInsets.zero, title: const Text('I confirm that I have the right to download and store this media.', style: TextStyle(fontSize: 14))),
+          if (!_own) ...[Labeled('If it can be downloaded, why may you save it?', child: DropdownButtonFormField<String>(initialValue: _basis, isExpanded: true, dropdownColor: C.solid, items: [for (final r in _rights.entries) DropdownMenuItem(value: r.key, child: Text(r.value, overflow: TextOverflow.ellipsis))], onChanged: (v) => setState(() => _basis = v!))), const SizedBox(height: 8)],
+          CheckboxListTile(key: const Key('sure'), value: _sure, onChanged: (v) => setState(() => _sure = v!), controlAffinity: ListTileControlAffinity.leading, contentPadding: EdgeInsets.zero, title: Text(_own ? 'I confirm that I have the right to store this media.' : 'I will only download media that I have the right to save.', style: const TextStyle(fontSize: 14))),
           const SizedBox(height: 8), if (over) ...[Note('Up to $max links can be checked at once. Remove ${n - max}.'), const SizedBox(height: 12)], if (error != null) ...[Note(error!), const SizedBox(height: 12)],
           Btn(_own ? 'Add to gallery' : _file != null ? 'Check this list' : n > 1 ? 'Check $n links' : 'Check link', key: const Key('check'), busy: busy == 'submit', onTap: over ? null : () => _submit(links)),
         ],
@@ -115,8 +116,8 @@ class _Preview extends ConsumerWidget {
     final ok = m['status'] == 'AUTHORIZED', shown = m['previewUrl'], thumb = m['thumbnailUrl'] as String?;
     return Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (ok && shown != null) ...[MediaView(url: ref.read(apiProvider).absolute(shown), kind: m['kind'] as String?), const SizedBox(height: 14)] else if (thumb != null) ...[MediaView(url: thumb, kind: 'IMAGE'), const SizedBox(height: 14)],
-      Row(children: [PlatformIcon((m['platform'] as Json?)?['code'] as String?, kind: m['kind']), const SizedBox(width: 10), Expanded(child: Verdict(m))]), const SizedBox(height: 8), Text('${m['title']}', style: Theme.of(context).textTheme.titleMedium), const SizedBox(height: 2),
-      Text(ok ? '${kindNames[m['kind']] ?? 'File'}, ${bytes(m['sizeBytes'] as num?)}' : '${m['statusReason'] ?? ''}', style: mutedText), if (m['nextStep'] != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${m['nextStep']}')),
+      Row(children: [PlatformIcon((m['platform'] as Json?)?['code'] as String?, kind: m['kind']), const SizedBox(width: 10), Expanded(child: Verdict(m))]), const SizedBox(height: 8), Text('${m['title']}', style: Theme.of(context).textTheme.titleMedium), if (m['author'] != null) Text('By ${m['author']}', style: mutedText), const SizedBox(height: 2),
+      Text(ok ? '${kindNames[m['kind']] ?? 'File'}, ${bytes(m['sizeBytes'] as num?)}' : '${m['statusReason'] ?? ''}', style: mutedText), if (m['nextStep'] != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${m['nextStep']}')), PreviewButton(m),
       if (ok) Padding(padding: const EdgeInsets.only(top: 16), child: Btn('Download', key: const Key('download'), icon: Icons.download_rounded, busy: busy, onTap: onDownload)),
     ]));
   }

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Ban, CircleAlert, CircleCheck, CircleHelp, CircleX, Clock, Download, LoaderCircle, RotateCcw, Trash2, X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Ban, CircleAlert, CircleCheck, CircleHelp, CircleX, Clock, Download, Eye, LoaderCircle, Lock, RotateCcw, Trash2, X } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { api, type JobRow, type Kind, type Media } from './api';
 import { bytes, dateTime } from './format';
 import { kindName, PlatformIcon } from './platforms';
@@ -10,14 +10,27 @@ import { Bar, Button, cx, errorText, useToast } from './ui';
 export const saveFile = async (id: string) => { const { url } = await api<{ url: string }>(`/files/${id}/link`); location.assign(url); };
 
 const badges = {
-  VALIDATING: [LoaderCircle, 'Validating', 'text-muted'], READY: [CircleCheck, 'Ready', 'text-success'], QUEUED: [Clock, 'Queued', 'text-muted'], PROCESSING: [LoaderCircle, 'Processing', 'text-secondary'], DOWNLOADING: [LoaderCircle, 'Downloading', 'text-secondary'],
-  COMPLETED: [CircleCheck, 'Completed', 'text-success'], FAILED: [CircleAlert, 'Failed', 'text-danger'], UNSUPPORTED: [CircleHelp, 'Unsupported', 'text-warn'], RESTRICTED: [Ban, 'Permission restricted', 'text-warn'], INVALID: [CircleX, 'Not a link', 'text-warn'], CANCELLED: [CircleX, 'Cancelled', 'text-muted'],
+  VALIDATING: [LoaderCircle, 'Validating', 'text-muted'], READY: [CircleCheck, 'Ready to download', 'text-success'], QUEUED: [Clock, 'Queued', 'text-muted'], PROCESSING: [LoaderCircle, 'Processing', 'text-secondary'], DOWNLOADING: [LoaderCircle, 'Downloading', 'text-secondary'],
+  COMPLETED: [CircleCheck, 'Download completed', 'text-success'], FAILED: [CircleAlert, 'Failed', 'text-danger'], UNSUPPORTED: [CircleHelp, 'Unsupported URL', 'text-warn'], PREVIEW: [Eye, 'Preview available', 'text-secondary'], PERMISSION: [Lock, 'Creator permission required', 'text-warn'], RESTRICTED: [Ban, 'Platform download restricted', 'text-warn'], CANCELLED: [CircleX, 'Cancelled', 'text-muted'],
 } as const;
 export type State = keyof typeof badges;
 const spins = new Set<State>(['VALIDATING', 'PROCESSING', 'DOWNLOADING']);
 export function Badge({ s }: { s: State }) { const [Icon, label, tone] = badges[s]; return <span className={cx('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-raised px-2.5 py-1 text-xs font-semibold', tone)}><Icon className={cx('size-3.5', spins.has(s) && 'animate-spin')} aria-hidden />{label}</span>; }
 export const jobState = (j: JobRow): State => (j.status === 'PROCESSING' && j.bytesDownloaded > 0 ? 'DOWNLOADING' : j.status);
-export const mediaState = (m: Media): State => (m.statusCode === 'INVALID_URL' ? 'INVALID' : ({ PENDING: 'VALIDATING', AUTHORIZED: 'READY', METADATA_ONLY: 'RESTRICTED', UNAUTHORIZED: 'RESTRICTED', UNSUPPORTED: 'UNSUPPORTED', FAILED: 'FAILED' } as const)[m.status]);
+export const mediaState = (m: Media): State => ({ CHECKING: 'VALIDATING', READY_TO_DOWNLOAD: 'READY', PREVIEW_AVAILABLE: 'PREVIEW', CREATOR_PERMISSION_REQUIRED: 'PERMISSION', PLATFORM_DOWNLOAD_RESTRICTED: 'RESTRICTED', UNSUPPORTED_URL: 'UNSUPPORTED', CHECK_FAILED: 'FAILED', DOWNLOAD_COMPLETED: 'COMPLETED' } as const)[m.outcome];
+
+const tall = new Set(['INSTAGRAM', 'X', 'LINKEDIN']);
+/** The platform's own player. It is loaded only after a click, because the platform then sees the visit. */
+export function OfficialPlayer({ m }: { m: Media }) {
+  const [open, setOpen] = useState(false);
+  if (!m.embedUrl || !m.platform) return null;
+  return (
+    <div className="mt-3">
+      <Button small variant="quiet" aria-expanded={open} aria-label={`${open ? 'Close' : 'Show'} preview of ${m.title}`} onClick={() => setOpen(!open)}>{open ? <X className="size-4" /> : <Eye className="size-4" />}{open ? 'Close preview' : 'Show preview'}</Button>
+      {open && <><iframe src={m.embedUrl} title={`${m.title}, ${m.platform.name} player`} allow="encrypted-media; picture-in-picture; fullscreen" referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation" className={cx('mt-3 w-full max-w-xl rounded-xl border border-line bg-bg', tall.has(m.platform.code) ? 'h-[34rem]' : 'aspect-video')} /><p className="mt-2 text-xs text-muted">Played by {m.platform.name}. A post that is private or deleted does not play. <a href={m.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">Open on {m.platform.name}</a></p></>}
+    </div>
+  );
+}
 
 export function useJobActions(after?: () => void) {
   const qc = useQueryClient(), toast = useToast();

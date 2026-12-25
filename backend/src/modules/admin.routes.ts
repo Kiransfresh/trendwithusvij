@@ -266,6 +266,16 @@ route(adminRouter, { method: 'patch', path: '/platforms/:id', summary: 'Change a
 });
 
 const N = 'Admin: communication';
+route(adminRouter, { method: 'get', path: '/notifications', summary: 'Announcements sent and phones that receive push', tag: N, auth: { admin: 'notifications.send' }, query: pageQuery }, async ({ query }) => {
+  const where = { action: 'notification.broadcast' };
+  const [total, rows, phones] = await Promise.all([
+    db.auditLog.count({ where }),
+    db.auditLog.findMany({ where, include: { admin: { select: { name: true } } }, orderBy: { createdAt: 'desc' }, ...paging(query) }),
+    db.session.count({ where: { userId: { not: null }, pushToken: { not: null }, revokedAt: null, expiresAt: { gt: new Date() } } }),
+  ]);
+  const items = rows.map((r) => ({ id: r.id, sentAt: r.createdAt, by: r.admin?.name ?? null, ...(r.details as { audience: string; title: string; body: string }) }));
+  return { total, items, phones, pushReady: !!config.FCM_SERVICE_ACCOUNT_JSON };
+});
 route(adminRouter, { method: 'post', path: '/notifications', summary: 'Send an announcement', tag: N, auth: { admin: 'notifications.send' }, status: 202, body: z.object({ audience: z.enum(['ALL', 'FREE', 'PAID']), title: z.string().trim().min(2).max(150), body: z.string().trim().min(2).max(1000) }) }, async ({ body, admin, req }) => {
   await notifications.add('broadcast', { type: 'broadcast', ...body });
   await audit(admin, req.ip, 'notification.broadcast', 'notification', undefined, body);

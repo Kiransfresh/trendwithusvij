@@ -56,7 +56,7 @@ export function Privacy() {
     <h2>Who else is involved</h2><List items={[
       'Hostinger hosts the service, its database and your files. The servers are currently in the United States, so your data is processed outside India.',
       'Razorpay processes payments under its own privacy policy.',
-      'If you choose to use them: Google confirms your sign-in, Meta shares your own Facebook Page and Instagram media with us, and Firebase delivers notifications to the app.',
+      'If you choose to use them: Google confirms your sign-in, Meta shares your own Facebook Page and Instagram media with us, a preview of a public post is played by its platform, and Firebase delivers notifications to the app.',
     ]} />
     <p>We may also disclose data when the law requires it.</p>
     <h2>How long we keep it</h2><p>Saved files are deleted {keep ? `after ${keep} days` : 'after the period shown in the app'}, or sooner if you delete them. Other data stays until you delete your account. Payment records are then kept for accounting without your name or email. Backup copies may remain for a limited time.</p>
@@ -114,7 +114,7 @@ export const Copyright = () => <Doc title="Copyright and Acceptable Use">
 
 export const Cookies = () => <Doc title="Cookie Policy">
   <h2>What we use</h2><p>We set one necessary cookie to keep you signed in. Scripts on the page cannot read it, and it is removed when you sign out. We do not set advertising or tracking cookies.</p>
-  <h2>Other services</h2><p>Razorpay may set its own cookies when you open the payment window, and Google may do so if you use Google sign-in. They use them for security and to complete your request, under their own policies.</p>
+  <h2>Other services</h2><p>Razorpay may set its own cookies when you open the payment window, and Google may do so if you use Google sign-in. When you press "Show preview", the platform of that post (YouTube, Facebook, Instagram, X or LinkedIn) loads its player and may do the same. They use them for security and to complete your request, under their own policies.</p>
   <h2>Your choice</h2><p>You can block or delete cookies in your browser. Without the sign-in cookie, you will have to sign in again each time.</p>
 </Doc>;
 

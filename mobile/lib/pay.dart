@@ -5,6 +5,9 @@ import 'api.dart';
 
 /// Opens the payment sheet. Gives the signed result, or null when the customer closes it.
 typedef Checkout = Future<Json?> Function(Map<String, Object?> options);
+/// Google Play allows no other seller of digital plans inside its apps. The Play build (--dart-define=PLAY_STORE=true) sells
+/// nothing and shows no prices; plans bought on the website still work in it.
+final sellsProvider = Provider<bool>((_) => !const bool.fromEnvironment('PLAY_STORE'));
 final checkoutProvider = Provider<Checkout>((_) => _razorpay);
 
 Future<Json?> _razorpay(Map<String, Object?> options) async {

@@ -6,6 +6,7 @@ import '../api.dart';
 import '../format.dart';
 import '../media.dart';
 import '../motion.dart';
+import '../pay.dart';
 import '../push.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -149,7 +150,7 @@ class _OwnMediaState extends ConsumerState<OwnMedia> with Runs {
     void pick(String id) => setState(() { if (_chosen.remove(id)) return; if (!many) _chosen.clear(); if (_chosen.length < 100) _chosen.add(id); });
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (items.isEmpty) const Empty(icon: Icons.photo_library_outlined, title: 'No media found', text: 'Meta leaves out some videos, such as those with licensed music.'),
-      if (items.isNotEmpty) ...[Text(many ? 'Choose one or several, then import them together.' : 'Choose one item. The Daily plans import several at once.', style: mutedText), const SizedBox(height: 12)],
+      if (items.isNotEmpty) ...[Text(many ? 'Choose one or several, then import them together.' : ref.watch(sellsProvider) ? 'Choose one item. The Daily plans import several at once.' : 'Choose one item.', style: mutedText), const SizedBox(height: 12)],
       for (final m in items) Padding(padding: const EdgeInsets.only(bottom: 10), child: Panel(padding: const EdgeInsets.all(10), border: _chosen.contains(m['id']) ? C.secondary : C.line, onTap: () => pick('${m['id']}'), child: Row(children: [
         ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network('${m['thumbnailUrl']}', width: 64, height: 64, fit: BoxFit.cover, errorBuilder: (_, _, _) => Container(width: 64, height: 64, color: C.raised, child: Icon(kindIcon(m['kind']), color: C.muted)))), const SizedBox(width: 12), Expanded(child: Text('${m['title']}', maxLines: 2, overflow: TextOverflow.ellipsis)),
         Semantics(label: 'Choose ${m['title']}', child: Checkbox(value: _chosen.contains(m['id']), onChanged: (_) => pick('${m['id']}'))),

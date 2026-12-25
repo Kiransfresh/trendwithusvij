@@ -4,6 +4,7 @@ import '../api.dart';
 import '../format.dart';
 import '../media.dart';
 import '../motion.dart';
+import '../pay.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../ui.dart';
@@ -18,7 +19,7 @@ class Home extends ConsumerStatefulWidget {
 class _HomeState extends ConsumerState<Home> with Runs {
   @override
   Widget build(BuildContext context) => Loaded(ref.watch(meProvider), retry: () => ref.invalidate(meProvider), builder: (me) {
-    final ad = me.ad, title = Theme.of(context).textTheme.titleMedium, go = ref.read(tabProvider.notifier).go, stats = ref.watch(usageProvider), left = (me.usage['video'] as Json)['remaining'] as int?;
+    final ad = ref.watch(sellsProvider) ? me.ad : null, title = Theme.of(context).textTheme.titleMedium, go = ref.read(tabProvider.notifier).go, stats = ref.watch(usageProvider), left = (me.usage['video'] as Json)['remaining'] as int?;
     return Screen(title: 'Hello, ${me.name.split(' ').first}', onRefresh: () { ref.invalidate(usageProvider); return ref.refresh(meProvider.future); }, children: [
       Rise(child: DecoratedBox(decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), gradient: LinearGradient(colors: [C.primary.withValues(alpha: 0.5), C.accent.withValues(alpha: 0.32)]), border: Border.all(color: C.line)), child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Add media from links', style: title), const SizedBox(height: 4), const Text('One link or a whole list, from any mix of sources you may use.', style: TextStyle(color: Color(0xFFDDD3EA))), const SizedBox(height: 14), Btn('Add links', icon: Icons.playlist_add, onTap: () => go(1)),
@@ -33,7 +34,7 @@ class _HomeState extends ConsumerState<Home> with Runs {
           const SizedBox(height: 6),
           if (s['activeBatches'] != 0) const _Running(),
           Rise(index: 3, child: Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: double.infinity, child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [Text(me.plan.name, style: title), LinkText(me.plan.tier > 0 ? 'Manage' : 'Upgrade', onTap: () => push(context, const Premium()))])), const SizedBox(height: 8),
+            SizedBox(width: double.infinity, child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [Text(me.plan.name, style: title), LinkText(me.plan.tier > 0 ? 'Manage' : ref.watch(sellsProvider) ? 'Upgrade' : 'Details', onTap: () => push(context, const Premium()))])), const SizedBox(height: 8),
             _Usage('Videos', me.video), gap, _Usage('Images', me.image), gap, _Usage('Music', me.music), gap,
             Text('Daily limits reset ${dateTime(me.usage['resetsAt'] as String)}. Only successful downloads count.', style: mutedText.copyWith(fontSize: 13)),
           ]))), gap,

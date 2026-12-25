@@ -54,14 +54,14 @@ class _PremiumState extends ConsumerState<Premium> with Runs {
 
   @override
   Widget build(BuildContext context) {
-    final config = ref.watch(configProvider), me = ref.watch(meProvider), title = Theme.of(context).textTheme.titleMedium!;
+    final config = ref.watch(configProvider), me = ref.watch(meProvider), sells = ref.watch(sellsProvider), title = Theme.of(context).textTheme.titleMedium!;
     final subs = (ref.watch(fetchProvider('/subscriptions')).value?['items'] as List? ?? const []).cast<Json>().where((s) => s['status'] == 'ACTIVE' || s['status'] == 'SCHEDULED');
     final pays = (ref.watch(fetchProvider('/payments')).value?['items'] as List? ?? const []).cast<Json>();
-    return Screen(pushed: true, title: 'Premium', sub: 'Buy one day or several. Nothing renews by itself.', onRefresh: () async { ref.invalidate(configProvider); _reload(); await ref.read(meProvider.future); }, children: [
+    return Screen(pushed: true, title: sells ? 'Premium' : 'Your plan', sub: sells ? 'Buy one day or several. Nothing renews by itself.' : 'What your account includes.', onRefresh: () async { ref.invalidate(configProvider); _reload(); await ref.read(meProvider.future); }, children: [
       Loaded(config, retry: () => ref.invalidate(configProvider), builder: (c) => Loaded(me, retry: () => ref.invalidate(meProvider), builder: (me) {
         final max = (c.setting('subscriptions.maxDays') as num).toInt(), open = c.feature('payments');
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (error != null) ...[Note(error!), gap], if (_note != null) ...[Note(_note!, error: false), gap], if (!open) ...[const Note('Payments are not available yet.', error: false), gap],
+          if (error != null) ...[Note(error!), gap], if (_note != null) ...[Note(_note!, error: false), gap], if (sells) ...[if (!open) ...[const Note('Payments are not available yet.', error: false), gap],
           Row(children: [
             const Expanded(child: Text('Days', style: TextStyle(fontWeight: FontWeight.w600))),
             Container(decoration: BoxDecoration(color: C.raised, borderRadius: BorderRadius.circular(14)), child: Row(children: [
@@ -73,8 +73,8 @@ class _PremiumState extends ConsumerState<Premium> with Runs {
           Row(children: [
             Expanded(child: TextField(key: const Key('coupon'), controller: _code, autocorrect: false, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(hintText: 'Coupon code'), onChanged: (_) { if (_coupon != null) setState(() { _coupon = null; _off = const {}; }); })), const SizedBox(width: 10),
             Btn('Apply', look: Look.quiet, busy: busy == 'coupon', onTap: () { final code = _code.text.trim().toUpperCase(); if (code.isNotEmpty) run('coupon', inline: true, () => _quote(code)); }),
-          ]), gap,
-          for (final (i, p) in c.plans.indexed) Padding(padding: const EdgeInsets.only(bottom: 14), child: Rise(index: i, child: _card(context, p, me, open))),
+          ]), gap],
+          for (final (i, p) in c.plans.where((p) => sells || p.code == me.plan.code).indexed) Padding(padding: const EdgeInsets.only(bottom: 14), child: Rise(index: i, child: _card(context, p, me, open, sells))),
           Text('Plans raise your limits on media you have the right to use. They never unlock sources that forbid downloading.', style: mutedText.copyWith(fontSize: 13)),
         ]);
       })),
@@ -91,14 +91,14 @@ class _PremiumState extends ConsumerState<Premium> with Runs {
     ]);
   }
 
-  Widget _card(BuildContext context, Plan p, Me me, bool open) {
+  Widget _card(BuildContext context, Plan p, Me me, bool open, bool sells) {
     final current = me.plan.code == p.code, top = p.tier == 2;
     final card = Panel(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [Expanded(child: Text(p.name, style: Theme.of(context).textTheme.titleMedium)), if (current) Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: C.success.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(20)), child: const Text('Current', style: TextStyle(color: C.success, fontSize: 12, fontWeight: FontWeight.w700)))]), const SizedBox(height: 8),
-      Text.rich(TextSpan(text: rupees(p.price), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800), children: [if (p.price > 0) const TextSpan(text: ' a day', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: C.muted))])), const SizedBox(height: 14),
+      if (sells) Text.rich(TextSpan(text: rupees(p.price), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800), children: [if (p.price > 0) const TextSpan(text: ' a day', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: C.muted))])), const SizedBox(height: 14),
       for (final x in p.points) Padding(padding: const EdgeInsets.only(bottom: 8), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const Icon(Icons.check, size: 18, color: C.success), const SizedBox(width: 8), Expanded(child: Text(x))])),
       if (_off[p.code] case final q?) Padding(padding: const EdgeInsets.only(top: 6), child: Text('${q['percentOff']}% off, you save ${rupees(q['discountPaise'] as int)}', style: const TextStyle(color: C.success, fontWeight: FontWeight.w600))),
-      if (p.price > 0) Padding(padding: const EdgeInsets.only(top: 12), child: Btn('${current ? 'Extend' : 'Buy'} for ${rupees(_off[p.code]?['amountPaise'] as int? ?? p.price * _days)}', look: top ? Look.primary : Look.quiet, busy: busy == p.code, onTap: open && busy == null ? () => _buy(p, me) : null)),
+      if (sells && p.price > 0) Padding(padding: const EdgeInsets.only(top: 12), child: Btn('${current ? 'Extend' : 'Buy'} for ${rupees(_off[p.code]?['amountPaise'] as int? ?? p.price * _days)}', look: top ? Look.primary : Look.quiet, busy: busy == p.code, onTap: open && busy == null ? () => _buy(p, me) : null)),
     ]));
     return top ? ShineBorder(child: card) : card;
   }

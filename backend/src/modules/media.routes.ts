@@ -36,7 +36,7 @@ route(mediaRouter, { method: 'get', path: '/media/platforms', summary: 'Recognis
     const a = adapterFor(p.code);
     return {
       code: p.code, name: p.name, recognised: p.enabled, files: p.enabled && p.mode === 'DIRECT_DOWNLOAD' && !a.locked,
-      ownAccount: p.enabled && p.mode === 'OWNER_API' && a.capabilities.ownAccount && a.configured(), details: p.enabled && p.mode !== 'BLOCKED' && a.capabilities.details && a.configured(),
+      ownAccount: p.enabled && p.mode === 'OWNER_API' && a.capabilities.ownAccount && a.configured(), details: p.enabled && p.mode !== 'BLOCKED' && a.capabilities.details, player: p.enabled && p.mode !== 'BLOCKED' && a.locked && ['YOUTUBE', 'FACEBOOK', 'INSTAGRAM', 'LINKEDIN', 'X'].includes(p.code),
       kinds: p.kinds ?? null, maxFileSizeMb: p.maxFileSizeMb, nextStep: a.nextStep ?? p.notes,
     };
   }),
@@ -83,7 +83,7 @@ const batchOf = async (userId: string, id: string) => {
 route(mediaRouter, { method: 'get', path: '/media/batches/:id', summary: 'Import progress and results for each link', tag: m, auth: 'user', params: idParams }, async ({ user, params }) => {
   const b = await batchOf(user.id, params.id);
   const jobs = latestJobs(b.jobs);
-  const items = b.items.map((i) => { const j = jobs.get(i.id); return { ...presentMedia(i), job: j ? presentJob(j) : null }; });
+  const items = b.items.map((i) => { const j = jobs.get(i.id); return { ...presentMedia(i, j?.status === 'COMPLETED'), job: j ? presentJob(j) : null }; });
   return { ...batchHead(b, [...jobs.values()]), items };
 });
 const batchHead = (b: { id: string; status: string; source: string; totalCount: number; duplicateCount: number; createdAt: Date; items: Pick<MediaItem, 'status' | 'statusCode'>[] }, jobs: Pick<DownloadJob, 'status' | 'progress'>[]) => {

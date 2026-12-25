@@ -34,7 +34,13 @@ const schema = z
     RAZORPAY_KEY_SECRET: optional,
     RAZORPAY_WEBHOOK_SECRET: optional,
     RAZORPAY_API_URL: z.url().default('https://api.razorpay.com'),
-    FCM_SERVICE_ACCOUNT_JSON: optional,
+    /** A damaged key only turns push off; it must not stop the site. The administration shows that push is not set up. */
+    FCM_SERVICE_ACCOUNT_JSON: optional.transform((v) => {
+      if (!v) return undefined;
+      try { const k = JSON.parse(v); if (k.project_id && k.client_email && k.private_key) return v; } catch { /* reported below */ }
+      console.error('FCM_SERVICE_ACCOUNT_JSON is not a complete service-account key. Push notifications are off.');
+      return undefined;
+    }),
     YOUTUBE_API_KEY: optional,
     META_APP_ID: optional,
     META_APP_SECRET: optional,

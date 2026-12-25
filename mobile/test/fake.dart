@@ -28,7 +28,7 @@ const tokens = {'accessToken': 'access', 'refreshToken': 'refresh-2'};
 Json job(String id, String status, {int progress = 0, String? file, String? error}) => {'id': id, 'title': 'Clip $id with quite a long file name.mp4', 'kind': 'VIDEO', 'status': status, 'progress': progress, 'bytesDownloaded': 1048576 * progress, 'sizeBytes': 104857600, 'errorMessage': error, 'fileId': file, 'createdAt': day, 'platform': {'code': 'GOOGLE_DRIVE', 'name': 'Google Drive'}, 'bytesPerSecond': status == 'PROCESSING' ? 2097152 : null, 'finishedAt': file == null ? null : day};
 Json batch(String id, String status, List<Json> items, [Json? downloads]) {
   int n(String s) => items.where((i) => i['status'] == s).length;
-  return {'id': id, 'status': status, 'source': 'PASTE', 'totalCount': items.isEmpty ? 4 : items.length, 'checkedCount': items.length, 'createdAt': day, 'items': items, 'counts': {'submitted': items.length, 'valid': items.length, 'checking': 0, 'ready': n('AUTHORIZED'), 'restricted': n('UNAUTHORIZED'), 'unsupported': 0, 'invalid': 0, 'duplicates': 0, 'failed': 0}, 'downloads': downloads ?? {'total': 0, 'completed': 0, 'failed': 0, 'cancelled': 0, 'active': 0, 'progress': 0}};
+  return {'id': id, 'status': status, 'source': 'PASTE', 'totalCount': items.isEmpty ? 4 : items.length, 'checkedCount': items.length, 'createdAt': day, 'items': [for (final i in items) {'outcome': i['status'] == 'AUTHORIZED' ? 'READY_TO_DOWNLOAD' : 'PLATFORM_DOWNLOAD_RESTRICTED', ...i}], 'counts': {'submitted': items.length, 'valid': items.length, 'checking': 0, 'ready': n('AUTHORIZED'), 'restricted': n('UNAUTHORIZED'), 'unsupported': 0, 'invalid': 0, 'duplicates': 0, 'failed': 0}, 'downloads': downloads ?? {'total': 0, 'completed': 0, 'failed': 0, 'cancelled': 0, 'active': 0, 'progress': 0}};
 }
 Json file(String id, String kind) => {'id': id, 'kind': kind, 'filename': 'File $id.${kind == 'VIDEO' ? 'mp4' : kind == 'AUDIO' ? 'mp3' : 'jpg'}', 'sizeBytes': 5242880, 'favourite': false, 'createdAt': day, 'expiresAt': null, 'previewUrl': 'https://files.test/$id'};
 
@@ -76,11 +76,11 @@ extension Go on WidgetTester {
   Future<void> hit(Finder f) async { await settle(2); await ensureVisible(f); await settle(4); await ensureVisible(f); await settle(1); await tap(f); await settle(); }
   /// Scrolls the page down until `f` has been built; long lists build only what is near.
   Future<void> seek(Finder f) async { for (var i = 0; i < 12 && f.evaluate().isEmpty; i++) { await drag(find.byType(ListView).first, const Offset(0, -300), warnIfMissed: false); await settle(2); } expect(f, findsOneWidget); }
-  Future<void> open(FakeServer s, {Map<String, String> vault = const {'refresh': 'r', 'welcomed': 'yes'}, Checkout? checkout, bool motion = false, MemoryVault? store}) async {
+  Future<void> open(FakeServer s, {Map<String, String> vault = const {'refresh': 'r', 'welcomed': 'yes'}, bool sells = true, Checkout? checkout, bool motion = false, MemoryVault? store}) async {
     if (view.physicalSize == const Size(2400, 1800)) { view..physicalSize = const Size(393, 852)..devicePixelRatio = 1; addTearDown(view.reset); }
     platformDispatcher.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(disableAnimations: !motion);
     addTearDown(platformDispatcher.clearAccessibilityFeaturesTestValue);
-    await pumpWidget(ProviderScope(retry: (_, _) => null, overrides: [vaultProvider.overrideWithValue(store ?? MemoryVault(vault)), httpProvider.overrideWithValue(s.client), if (checkout != null) checkoutProvider.overrideWithValue(checkout)], child: const App()));
+    await pumpWidget(ProviderScope(retry: (_, _) => null, overrides: [vaultProvider.overrideWithValue(store ?? MemoryVault(vault)), httpProvider.overrideWithValue(s.client), if (!sells) sellsProvider.overrideWithValue(false), if (checkout != null) checkoutProvider.overrideWithValue(checkout)], child: const App()));
     await settle(16);
   }
   /// Removes the app so that its polling timers stop before the test ends.

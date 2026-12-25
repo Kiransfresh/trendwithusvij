@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { seed } from '../src/cli/seed-data.js';
+import { oembed } from '../src/media/adapters/oembed.js';
 import { hashPassword, hmacHex } from '../src/lib/crypto.js';
 import { db } from '../src/lib/db.js';
 import { redis } from '../src/lib/redis.js';
@@ -12,6 +13,9 @@ import { closeQueues } from '../src/queue/queues.js';
 import type { AdminRole } from '../generated/prisma/index.js';
 
 export { db, redis };
+/** Stands in for the public oEmbed services, so that tests never leave this computer. */
+export const posts = new Map<string, { status: number; body?: Record<string, unknown> }>();
+oembed.get = async (_service, post) => posts.get(post);
 export const app = createApp();
 export const MEDIA = 'http://127.0.0.1:45871';
 export const RIGHTS = { rightsBasis: 'OWN_CONTENT', rightsConfirmed: true };

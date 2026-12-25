@@ -1,4 +1,5 @@
 import type { MediaKind } from '../../../generated/prisma/index.js';
+import type { PublicDetails } from './oembed.js';
 
 /** An item that the official API has confirmed to belong to one of the customer's connected accounts. */
 export interface OwnItem { connectedAccountId: string; externalId: string; title: string; kind: MediaKind; thumbnailUrl?: string }
@@ -25,8 +26,10 @@ export abstract class PlatformAdapter {
   key(u: URL): string { return plainKey(u); }
   /** Turns a share link into the address that the service itself offers for downloading. */
   resolve(u: URL): URL { return u; }
-  /** Title and thumbnail from an official API. */
-  async details(_u: URL): Promise<{ title?: string; thumbnailUrl?: string }> { return {}; }
+  /** Title, creator and picture of a public post, from the platform's official service. */
+  async details(_u: URL): Promise<PublicDetails> { return {}; }
+  /** The platform's own player for a public post, whoever has published it. */
+  embed(_u: URL): string | null { return null; }
   /** Finds the link among the media of the customer's own connected accounts. */
   async findOwn(_userId: string, _u: URL): Promise<OwnItem | undefined> { return undefined; }
 }

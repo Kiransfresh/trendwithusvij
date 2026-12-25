@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { istDate } from '../src/lib/time.js';
-import { app, db, hits, MEDIA, mp4, newAdmin, newUser, queue, RIGHTS, settled, setup, teardown, until, validate } from './helpers.js';
+import { NOT_AVAILABLE } from '../src/media/policy.js';
+import { app, db, hits, MEDIA, mp4, newAdmin, newUser, queue, RIGHTS, settled, setup, teardown, until, validate, posts } from './helpers.js';
 beforeAll(() => setup(true)); afterAll(teardown);
 const used = (userId: string) => db.usageLog.count({ where: { userId } });
 async function pretendUsed(userId: string, planCode: string, n: number, usageDate = istDate()) {
@@ -24,6 +25,25 @@ describe('link checks', () => {
       expect((await u.post('/downloads', { mediaItemIds: [m.id] }).expect(201)).body.rejected[0].code).toBe('NOT_AUTHORIZED');
     }
     expect(await used(u.id)).toBe(0);
+  });
+  it('shows public posts of any creator in the official player, without a connected account', async () => {
+    const u = await newUser();
+    posts.set('https://www.youtube.com/watch?v=pubLic12345', { status: 200, body: { title: 'Me at the zoo', author_name: 'jawed', thumbnail_url: 'https://i.ytimg.com/vi/a/hq.jpg' } });
+    posts.set('https://www.youtube.com/watch?v=limiTed1234', { status: 401 }); posts.set('https://www.youtube.com/watch?v=misSing1234', { status: 404 });
+    posts.set('https://x.com/i/status/20', { status: 200, body: { author_name: 'jack', thumbnail_url: 'javascript:alert(1)' } });
+    const yt = await validate(u, 'https://youtu.be/pubLic12345');
+    expect(yt).toMatchObject({ outcome: 'PREVIEW_AVAILABLE', title: 'Me at the zoo', author: 'jawed', thumbnailUrl: 'https://i.ytimg.com/vi/a/hq.jpg', embedUrl: 'https://www.youtube-nocookie.com/embed/pubLic12345', previewUrl: null, statusReason: NOT_AVAILABLE, resolution: { access: 'PUBLIC', metadata: true, permission: 'PLATFORM_RESTRICTED', downloadable: false } });
+    expect(await validate(u, 'https://youtu.be/limiTed1234')).toMatchObject({ outcome: 'CREATOR_PERMISSION_REQUIRED', embedUrl: null, resolution: { access: 'LIMITED', permission: 'CREATOR' } });
+    expect(await validate(u, 'https://youtu.be/misSing1234')).toMatchObject({ outcome: 'UNSUPPORTED_URL', embedUrl: null, statusCode: 'POST_NOT_FOUND' });
+    expect(await validate(u, 'https://twitter.com/jack/status/20?s=1')).toMatchObject({ outcome: 'PREVIEW_AVAILABLE', title: 'Post by jack', author: 'jack', thumbnailUrl: null, embedUrl: expect.stringContaining('id=20') });
+    for (const [url, player] of [['https://www.instagram.com/reel/AbC_1-x/?igsh=1', 'https://www.instagram.com/p/AbC_1-x/embed/'], ['https://www.facebook.com/page/videos/123', 'https://www.facebook.com/plugins/video.php?href='], ['https://www.linkedin.com/posts/a_b-activity-7123456789012345678-Ab', 'https://www.linkedin.com/embed/feed/update/urn:li:activity:7123456789012345678']] as const) {
+      const m = await validate(u, url); expect(m).toMatchObject({ outcome: 'PREVIEW_AVAILABLE', resolution: { access: 'UNKNOWN', downloadable: false } }); expect(m.embedUrl).toContain(player);
+      expect((await u.post('/downloads', { mediaItemIds: [m.id] }).expect(201)).body.rejected[0].code).toBe('NOT_AUTHORIZED');
+    }
+    expect(await validate(u, 'https://www.facebook.com/share/v/1ECxtF5C6d/')).toMatchObject({ outcome: 'PLATFORM_DOWNLOAD_RESTRICTED', embedUrl: null, nextStep: expect.any(String) });
+    expect(await validate(u, 'https://www.tiktok.com/@a/video/1')).toMatchObject({ outcome: 'PLATFORM_DOWNLOAD_RESTRICTED', embedUrl: null });
+    expect(await validate(u, '/public.mp4')).toMatchObject({ outcome: 'READY_TO_DOWNLOAD', embedUrl: null, resolution: { access: 'PUBLIC', permission: 'ALLOWED', format: 'video/mp4', downloadable: true } });
+    expect(await validate(u, '/fake.mp4')).toMatchObject({ outcome: 'UNSUPPORTED_URL' });
   });
   it('re-checks every redirect', async () => {
     const u = await newUser();

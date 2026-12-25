@@ -167,7 +167,7 @@ export async function runMaintenance() {
     const soon = await db.subscription.findMany({ where: { status: 'ACTIVE', cancelledAt: null, reminderSentAt: null, startsAt: { lte: now }, expiresAt: { gt: now, lt: new Date(now.getTime() + 4 * 3600_000) } }, include: { plan: true }, take: 500 });
     for (const s of soon) {
       const won = await db.subscription.updateMany({ where: { id: s.id, reminderSentAt: null }, data: { reminderSentAt: now } });
-      if (won.count) await notify(s.userId, 'RENEWAL', `${s.plan.name} ends soon`, 'Renew now to keep your benefits without a break.');
+      if (won.count) await notify(s.userId, 'RENEWAL', `${s.plan.name} ends soon`, 'Your paid time is nearly over.');
     }
   }
   for (const f of await db.downloadFile.findMany({ where: { expiresAt: { lte: now } }, take: 500 })) {
