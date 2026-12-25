@@ -1,0 +1,1 @@
+ALTER TABLE `sessions` ADD COLUMN `previousTokenHash` VARCHAR(64) NULL, ADD COLUMN `rotatedAt` DATETIME(3) NULL;

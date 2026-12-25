@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A plain download mark, not the company logo. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M54,33 L54,61 M42,50 L54,62 L66,50 M36,64 L36,70 Q36,75 41,75 L67,75 Q72,75 72,70 L72,64" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor"><gradient android:startX="36" android:startY="33" android:endX="72" android:endY="75" android:startColor="#941EFF" android:endColor="#F044D7" android:type="linear"/></aapt:attr>
+    </path>
+</vector>

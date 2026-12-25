@@ -1,0 +1,108 @@
+import type { MediaItem, Platform, Prisma, RightsBasis } from '../../generated/prisma/index.js';
+import { db } from '../lib/db.js';
+import { getSettings } from '../lib/settings.js';
+import { adapterFor } from './adapters/index.js';
+import { assertSafeUrl, MediaError, safeGet } from './safe-fetch.js';
+import { sniff, SNIFF_BYTES } from './types.js';
+
+/** Shown for every link whose platform does not allow this service to download it. */
+export const NOT_AVAILABLE = 'Download not available for this link. Use the platform\'s official export or download option.';
+
+let cache: { at: number; rows: Platform[] } | undefined;
+export const clearPlatformCache = () => { cache = undefined; };
+export async function platformFor(u: URL): Promise<Platform | undefined> {
+  if (!cache || Date.now() - cache.at > 5000) cache = { at: Date.now(), rows: await db.platform.findMany() };
+  const host = u.hostname.toLowerCase().replace(/\.$/, '');
+  return cache.rows.find((p) => (p.hosts as string[]).some((h) => host === h || host.endsWith(`.${h}`)));
+}
+const direct = (p: Platform | undefined) => !p || (p.enabled && p.mode === 'DIRECT_DOWNLOAD' && !adapterFor(p.code).locked);
+
+/** Refuses platforms that do not permit file downloads. Runs for the link itself and for each redirect. */
+export async function assertDirectAllowed(u: URL) {
+  if (!direct(await platformFor(u))) throw new MediaError('PLATFORM_NOT_PERMITTED', NOT_AVAILABLE);
+}
+/** The address to fetch for a permitted link: share links become the download address of the same service. */
+export async function directAddress(raw: string) {
+  const u = assertSafeUrl(raw);
+  return adapterFor((await platformFor(u))?.code).resolve(u).href;
+}
+/** Extra limits that an administrator has set for one platform. They can only narrow what the plan allows. */
+export function assertWithinPlatform(p: Platform | null | undefined, kind: string, size: number | null, maxMb: number) {
+  const kinds = p?.kinds as string[] | null | undefined;
+  if (kinds?.length && !kinds.includes(kind)) throw new MediaError('FORMAT_NOT_ALLOWED', `This type of file is not accepted from ${p!.name}.`);
+  const max = Math.min(maxMb, p?.maxFileSizeMb ?? Infinity);
+  if (size && size > max * 1048576) throw new MediaError('FILE_TOO_LARGE', `This file is larger than the ${max} MB limit.`);
+}
+/** One value for each distinct file, so that a repeated link is noticed however it was copied. */
+export async function linkKey(raw: string) {
+  const u = URL.parse(raw.trim());
+  return u && /^https?:$/.test(u.protocol) ? adapterFor((await platformFor(u))?.code).key(u) : raw.trim();
+}
+
+export async function readHead(body: AsyncIterable<Buffer>) {
+  const parts: Buffer[] = [];
+  let n = 0;
+  for await (const c of body) { parts.push(c); n += c.length; if (n >= SNIFF_BYTES) break; }
+  return Buffer.concat(parts);
+}
+
+const decoded = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
+const titleFrom = (u: URL) => decoded(u.pathname.split('/').filter(Boolean).pop() ?? u.hostname).slice(0, 255);
+/** The name the source gives the file, when it sends one. */
+export function sentName(header: string | undefined) {
+  const star = header?.match(/filename\*\s*=\s*UTF-8''([^;]+)/i)?.[1];
+  const name = star ? decoded(star) : header?.match(/filename\s*=\s*(?:"([^"]+)"|([^;]+))/i)?.slice(1).find(Boolean);
+  return name?.trim().slice(0, 255) || undefined;
+}
+
+type Verdict = Pick<Prisma.MediaItemUncheckedCreateInput, 'status' | 'statusCode' | 'statusReason' | 'title' | 'kind' | 'contentType' | 'sizeBytes' | 'platformId' | 'thumbnailUrl' | 'externalId' | 'connectedAccountId'>;
+/** Errors that mean "not allowed", as opposed to "not a file we know" or "try again". */
+const DENIED = ['PLATFORM_NOT_PERMITTED', 'RIGHTS_REQUIRED', 'BLOCKED_ADDRESS', 'SOURCE_DENIED', 'RECONNECT_REQUIRED', 'NOT_OWNER'];
+
+/** Decides whether one link may be downloaded. Metadata access never becomes download permission. */
+export async function evaluateUrl(raw: string, rights: RightsBasis | null, userId: string): Promise<Verdict> {
+  let title = raw.slice(0, 255);
+  let platformId: string | null = null;
+  try {
+    const u = assertSafeUrl(raw);
+    title = titleFrom(u);
+    const p = await platformFor(u), adapter = adapterFor(p?.code);
+    platformId = p?.id ?? null;
+    if (!direct(p)) {
+      const own = p!.enabled && p!.mode === 'OWNER_API' && rights ? await adapter.findOwn(userId, u) : undefined;
+      if (own) { assertWithinPlatform(p, own.kind, null, Infinity); return { ...own, platformId, status: 'AUTHORIZED', statusCode: null, statusReason: null }; }
+      const readable = p!.enabled && p!.mode === 'METADATA_ONLY';
+      return { title, platformId, status: readable ? 'METADATA_ONLY' : 'UNAUTHORIZED', statusCode: 'PLATFORM_NOT_PERMITTED', statusReason: NOT_AVAILABLE, ...(readable ? await adapter.details(u) : {}) };
+    }
+    if (!rights) throw new MediaError('RIGHTS_REQUIRED', 'Confirm that you have the right to download this media.');
+    const r = await safeGet(adapter.resolve(u).href, { headers: { range: `bytes=0-${SNIFF_BYTES - 1}` }, onHop: assertDirectAllowed });
+    const head = await readHead(r.body);
+    title = sentName(r.headers['content-disposition']) ?? title;
+    const type = await sniff(head);
+    if (!type) throw new MediaError('NOT_A_FILE', adapter.notAFile);
+    const total = Number(r.headers['content-range']?.split('/')[1] ?? (r.status === 200 ? r.headers['content-length'] : NaN));
+    const size = Number.isSafeInteger(total) && total > 0 ? total : null;
+    assertWithinPlatform(p, type.kind, size, (await getSettings())['limits.maxFileSizeMb']);
+    return { title, platformId, status: 'AUTHORIZED', statusCode: null, statusReason: null, kind: type.kind, contentType: type.contentType, sizeBytes: size };
+  } catch (e) {
+    if (!(e instanceof MediaError)) throw e;
+    const status = DENIED.includes(e.code) ? 'UNAUTHORIZED' : e.transient || e.code.startsWith('SOURCE_') ? 'FAILED' : 'UNSUPPORTED';
+    return { title, platformId, status, statusCode: e.code, statusReason: e.message };
+  }
+}
+
+export const withPlatform = { platform: true } as const;
+type WithPlatform = MediaItem & { platform?: Platform | null };
+export const presentPlatform = (p: Platform | null | undefined) => (p ? { code: p.code, name: p.name } : null);
+export function presentMedia(m: WithPlatform) {
+  const refused = m.status === 'UNAUTHORIZED' || m.status === 'METADATA_ONLY';
+  const resolved = m.platform ? adapterFor(m.platform.code) : undefined;
+  return {
+    id: m.id, batchId: m.batchId, sourceUrl: m.sourceUrl, platform: presentPlatform(m.platform), title: m.title, kind: m.kind, contentType: m.contentType,
+    sizeBytes: m.sizeBytes === null ? null : Number(m.sizeBytes), thumbnailUrl: m.thumbnailUrl, status: m.status, statusCode: m.statusCode,
+    statusReason: m.statusReason, nextStep: refused && m.platform ? resolved?.nextStep ?? m.platform.notes : null,
+    /** Set only when the pasted link itself is the file. */
+    previewUrl: m.status === 'AUTHORIZED' && !m.externalId && (!m.platform || m.platform.code === 'CLOUD_STORAGE') ? m.sourceUrl : null,
+    rightsBasis: m.rightsBasis, createdAt: m.createdAt,
+  };
+}

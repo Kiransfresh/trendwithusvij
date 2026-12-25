@@ -1,0 +1,514 @@
+// TREND WITH US - single source of truth for the MySQL 8 schema.
+generator client {
+  provider      = "prisma-client-js"
+  output        = "../../backend/generated/prisma"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  ADMIN
+  FINANCE
+  SUPPORT
+  VIEWER
+}
+
+enum PlatformMode {
+  DIRECT_DOWNLOAD
+  OWNER_API
+  METADATA_ONLY
+  BLOCKED
+}
+
+enum RightsBasis {
+  OWN_CONTENT
+  LICENSED
+  PUBLIC_DOMAIN
+  CREATOR_EXPORT
+}
+
+enum MediaKind {
+  VIDEO
+  IMAGE
+  AUDIO
+}
+
+enum MediaStatus {
+  PENDING
+  AUTHORIZED
+  METADATA_ONLY
+  UNAUTHORIZED
+  UNSUPPORTED
+  FAILED
+}
+
+enum BatchStatus {
+  VALIDATING
+  READY
+  QUEUED
+  FINISHED
+}
+
+enum JobStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  REFUNDED
+}
+
+enum PaymentStatus {
+  CREATED
+  PAID
+  FAILED
+  REFUND_PENDING
+  REFUNDED
+}
+
+enum TicketStatus {
+  OPEN
+  ANSWERED
+  CLOSED
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Char(36)
+  email        String     @unique @db.VarChar(191)
+  name         String     @db.VarChar(120)
+  passwordHash String?    @db.VarChar(255)
+  googleSub    String?    @unique @db.VarChar(64)
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  deletedAt    DateTime?
+
+  sessions      Session[]
+  accounts      ConnectedAccount[]
+  mediaItems    MediaItem[]
+  batches       DownloadBatch[]
+  jobs          DownloadJob[]
+  files         DownloadFile[]
+  subscriptions Subscription[]
+  payments      Payment[]
+  usageLogs     UsageLog[]
+  notifications Notification[]
+  tickets       SupportTicket[]
+
+  @@index([status, createdAt])
+  @@map("users")
+}
+
+model Admin {
+  id           String    @id @default(uuid()) @db.Char(36)
+  email        String    @unique @db.VarChar(191)
+  name         String    @db.VarChar(120)
+  passwordHash String    @db.VarChar(255)
+  role         AdminRole @default(VIEWER)
+  active       Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  sessions  Session[]
+  auditLogs AuditLog[]
+
+  @@map("admins")
+}
+
+/// One row per signed-in device. The refresh token rotates in place; presenting
+/// a token other than the current one revokes the session.
+model Session {
+  id                String    @id @default(uuid()) @db.Char(36)
+  userId            String?   @db.Char(36)
+  adminId           String?   @db.Char(36)
+  refreshTokenHash  String    @db.Char(64)
+  previousTokenHash String?   @db.VarChar(64)
+  rotatedAt         DateTime?
+  client            String    @default("web") @db.VarChar(20)
+  userAgent         String?   @db.VarChar(255)
+  ip                String?   @db.VarChar(64)
+  pushToken         String?   @db.VarChar(512)
+  expiresAt         DateTime
+  lastUsedAt        DateTime  @default(now())
+  revokedAt         DateTime?
+  revokeReason      String?   @db.VarChar(60)
+  createdAt         DateTime  @default(now())
+
+  user  User?  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  admin Admin? @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([adminId, revokedAt])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+/// OAuth tokens are stored only as AES-256-GCM ciphertext.
+model ConnectedAccount {
+  id              String    @id @default(uuid()) @db.Char(36)
+  userId          String    @db.Char(36)
+  platformId      String    @db.Char(36)
+  externalId      String    @db.VarChar(120)
+  displayName     String    @db.VarChar(191)
+  accessTokenEnc  String    @db.Text
+  refreshTokenEnc String?   @db.Text
+  scopes          String?   @db.VarChar(500)
+  /// The person at the provider who gave access, so that their deletion request can be carried out.
+  ownerId         String?   @db.VarChar(120)
+  tokenExpiresAt  DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform Platform @relation(fields: [platformId], references: [id])
+
+  @@unique([userId, platformId, externalId])
+  @@index([ownerId])
+  @@map("connected_accounts")
+}
+
+model Platform {
+  id            String       @id @default(uuid()) @db.Char(36)
+  code          String       @unique @db.VarChar(40)
+  name          String       @db.VarChar(80)
+  mode          PlatformMode
+  /// JSON array of host suffixes, e.g. ["youtube.com","youtu.be"]
+  hosts         Json
+  enabled       Boolean      @default(true)
+  notes         String?      @db.VarChar(500)
+  /// Limits that apply on top of the plan and the general settings. null means no extra limit.
+  maxFileSizeMb Int?
+  dailyLimit    Int?
+  /// Allowed kinds, for example ["VIDEO"]. null allows every kind.
+  kinds         Json?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  accounts   ConnectedAccount[]
+  mediaItems MediaItem[]
+
+  @@map("platforms")
+}
+
+model MediaItem {
+  id                 String       @id @default(uuid()) @db.Char(36)
+  userId             String       @db.Char(36)
+  platformId         String?      @db.Char(36)
+  batchId            String?      @db.Char(36)
+  sourceUrl          String       @db.Text
+  /// Set when the item came from an official owner API (id at that platform).
+  externalId         String?      @db.VarChar(191)
+  connectedAccountId String?      @db.Char(36)
+  title              String       @db.VarChar(255)
+  kind               MediaKind?
+  contentType        String?      @db.VarChar(100)
+  sizeBytes          BigInt?
+  thumbnailUrl       String?      @db.Text
+  status             MediaStatus  @default(PENDING)
+  statusReason       String?      @db.VarChar(255)
+  statusCode         String?      @db.VarChar(40)
+  rightsBasis        RightsBasis?
+  rightsConfirmedAt  DateTime?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform Platform?      @relation(fields: [platformId], references: [id])
+  batch    DownloadBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  jobs     DownloadJob[]
+  files    DownloadFile[]
+
+  @@index([userId, createdAt])
+  @@index([batchId, status])
+  @@map("media_items")
+}
+
+model DownloadBatch {
+  id             String      @id @default(uuid()) @db.Char(36)
+  userId         String      @db.Char(36)
+  source         String      @db.VarChar(20)
+  /// Links that are checked. Repeated links are left out and only counted.
+  totalCount     Int
+  duplicateCount Int         @default(0)
+  status         BatchStatus @default(VALIDATING)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  user  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items MediaItem[]
+  jobs  DownloadJob[]
+
+  @@index([userId, createdAt])
+  @@map("download_batches")
+}
+
+model DownloadJob {
+  id              String    @id @default(uuid()) @db.Char(36)
+  userId          String    @db.Char(36)
+  mediaItemId     String    @db.Char(36)
+  batchId         String?   @db.Char(36)
+  kind            MediaKind
+  status          JobStatus @default(QUEUED)
+  /// Plan in force when the job was accepted; usage is charged to it.
+  planCode        String    @db.VarChar(40)
+  priority        Int       @default(10)
+  progress        Int       @default(0)
+  bytesDownloaded BigInt    @default(0)
+  attempts        Int       @default(0)
+  workerId        String?   @db.VarChar(80)
+  errorCode       String?   @db.VarChar(60)
+  errorMessage    String?   @db.VarChar(500)
+  createdAt       DateTime  @default(now())
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  updatedAt       DateTime  @updatedAt
+
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  media    MediaItem      @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  batch    DownloadBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  file     DownloadFile?
+  usage    UsageLog?
+  /// Set when the customer clears the entry from their history. Usage is not affected.
+  hiddenAt DateTime?
+
+  @@index([userId, createdAt])
+  @@index([userId, status, kind])
+  @@index([status, createdAt])
+  @@map("download_jobs")
+}
+
+model DownloadFile {
+  id          String    @id @default(uuid()) @db.Char(36)
+  userId      String    @db.Char(36)
+  mediaItemId String    @db.Char(36)
+  jobId       String?   @unique @db.Char(36)
+  kind        MediaKind
+  filename    String    @db.VarChar(255)
+  contentType String    @db.VarChar(100)
+  sizeBytes   BigInt
+  sha256      String    @db.Char(64)
+  storageKey  String    @unique @db.VarChar(255)
+  favourite   Boolean   @default(false)
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  user  User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  media MediaItem    @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  job   DownloadJob? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+
+  @@index([userId, kind, createdAt])
+  @@index([expiresAt])
+  @@map("download_files")
+}
+
+model Plan {
+  id                 String   @id @default(uuid()) @db.Char(36)
+  code               String   @unique @db.VarChar(40)
+  name               String   @db.VarChar(80)
+  description        String   @db.VarChar(500)
+  /// Price in paise for each period of 24 hours.
+  pricePaise         Int
+  tier               Int
+  /// null means no limit of that type.
+  videoLifetimeLimit Int?
+  videoDailyLimit    Int?
+  imageDailyLimit    Int?
+  audioDailyLimit    Int?
+  /// Published fair-use ceiling for plans without a daily limit.
+  fairUseDailyVideos Int?
+  showAds            Boolean  @default(false)
+  bulkImport         Boolean  @default(false)
+  advancedGallery    Boolean  @default(false)
+  /// BullMQ priority: lower runs first.
+  queuePriority      Int      @default(10)
+  active             Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  subscriptions Subscription[]
+  payments      Payment[]
+
+  @@map("plans")
+}
+
+model Subscription {
+  id             String             @id @default(uuid()) @db.Char(36)
+  userId         String             @db.Char(36)
+  planId         String             @db.Char(36)
+  status         SubscriptionStatus @default(ACTIVE)
+  startsAt       DateTime
+  expiresAt      DateTime
+  /// Prepaid time runs to expiry; cancelling stops renewal reminders.
+  cancelledAt    DateTime?
+  reminderSentAt DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan     Plan      @relation(fields: [planId], references: [id])
+  payments Payment[]
+
+  @@index([userId, status, expiresAt])
+  @@index([status, expiresAt])
+  @@map("subscriptions")
+}
+
+model Payment {
+  id                String        @id @default(uuid()) @db.Char(36)
+  userId            String        @db.Char(36)
+  planId            String        @db.Char(36)
+  subscriptionId    String?       @db.Char(36)
+  days              Int
+  amountPaise       Int
+  /// Already taken off amountPaise.
+  discountPaise     Int           @default(0)
+  couponId          String?       @db.Char(36)
+  currency          String        @default("INR") @db.Char(3)
+  status            PaymentStatus @default(CREATED)
+  razorpayOrderId   String?       @unique @db.VarChar(64)
+  razorpayPaymentId String?       @unique @db.VarChar(64)
+  razorpayRefundId  String?       @unique @db.VarChar(64)
+  method            String?       @db.VarChar(40)
+  failureReason     String?       @db.VarChar(255)
+  refundReason      String?       @db.VarChar(255)
+  paidAt            DateTime?
+  refundedAt        DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  // Financial records outlive the account, which is anonymised instead.
+  user         User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  plan         Plan          @relation(fields: [planId], references: [id])
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  coupon       Coupon?       @relation(fields: [couponId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([status, paidAt])
+  @@index([couponId, status])
+  @@map("payments")
+}
+
+model Coupon {
+  id         String    @id @default(uuid()) @db.Char(36)
+  code       String    @unique @db.VarChar(30)
+  percentOff Int
+  /// null means every paid plan.
+  planCode   String?   @db.VarChar(40)
+  /// null means no limit. Only paid orders count.
+  maxUses    Int?
+  perUser    Int       @default(1)
+  startsAt   DateTime?
+  expiresAt  DateTime?
+  active     Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  payments Payment[]
+
+  @@map("coupons")
+}
+
+/// One row per SUCCESSFUL download. jobId is unique, so a retry cannot double count.
+model UsageLog {
+  id        String    @id @default(uuid()) @db.Char(36)
+  userId    String    @db.Char(36)
+  jobId     String?   @unique @db.Char(36)
+  kind      MediaKind
+  planCode  String    @db.VarChar(40)
+  /// Calendar day in Asia/Kolkata, YYYY-MM-DD.
+  usageDate String    @db.Char(10)
+  sizeBytes BigInt
+  createdAt DateTime  @default(now())
+
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  job  DownloadJob? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+
+  @@index([userId, kind, planCode, usageDate])
+  @@index([usageDate])
+  @@map("usage_logs")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Char(36)
+  userId    String    @db.Char(36)
+  type      String    @db.VarChar(40)
+  title     String    @db.VarChar(150)
+  body      String    @db.VarChar(1000)
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model SystemSetting {
+  key       String   @id @db.VarChar(80)
+  value     Json
+  updatedBy String?  @db.Char(36)
+  updatedAt DateTime @updatedAt
+
+  @@map("system_settings")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Char(36)
+  adminId    String?  @db.Char(36)
+  action     String   @db.VarChar(80)
+  targetType String   @db.VarChar(40)
+  targetId   String?  @db.VarChar(100)
+  details    Json?
+  ip         String?  @db.VarChar(64)
+  createdAt  DateTime @default(now())
+
+  admin Admin? @relation(fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}
+
+model SupportTicket {
+  id        String       @id @default(uuid()) @db.Char(36)
+  userId    String       @db.Char(36)
+  subject   String       @db.VarChar(150)
+  message   String       @db.Text
+  reply     String?      @db.Text
+  status    TicketStatus @default(OPEN)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+  @@map("support_tickets")
+}
+
+/// Short-lived values on hosts without Redis: reset codes, connection states, worker heartbeats.
+model KvEntry {
+  id        String    @id @db.VarChar(191)
+  value     String    @db.Text
+  expiresAt DateTime?
+
+  @@index([expiresAt])
+  @@map("kv_entries")
+}

@@ -1,0 +1,74 @@
+{
+  "name": "@trend-with-us/backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "migrate": "prisma migrate deploy --schema ../database/prisma/schema.prisma",
+    "dev": "tsx watch --env-file=.env src/server.ts",
+    "dev:worker": "tsx watch --env-file=.env src/worker.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/server.js",
+    "start:worker": "node dist/worker.js",
+    "seed": "node dist/cli/seed.js",
+    "create-admin": "node dist/cli/create-admin.js",
+    "openapi": "tsx src/cli/openapi.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1196.0",
+    "@aws-sdk/lib-storage": "^3.1196.0",
+    "@aws-sdk/s3-request-presigner": "^3.1196.0",
+    "@prisma/client": "^6.19.3",
+    "bullmq": "^5.81.6",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "file-type": "^21.3.4",
+    "google-auth-library": "^10.9.1",
+    "helmet": "^9.0.0",
+    "ioredis": "^5.11.1",
+    "ipaddr.js": "^2.5.0",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^2.5.0",
+    "nodemailer": "^11.1.0",
+    "pino": "^9.14.0",
+    "pino-http": "^10.5.0",
+    "prisma": "^6.19.3",
+    "rate-limit-redis": "^4.3.1",
+    "undici": "^7.30.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "^1.4.10",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^24.19.5",
+    "@types/nodemailer": "^8.0.2",
+    "@types/supertest": "^7.2.1",
+    "supertest": "^7.3.2",
+    "tsx": "^4.23.16",
+    "typescript": "5.9",
+    "vitest": "^3.2.7"
+  },
+  "overrides": {
+    "effect": "^3.22.1",
+    "semver": "^7.8.6",
+    "cron-parser": "^5.10.1",
+    "deepmerge-ts": "^8.0.0"
+  },
+  "allowScripts": {
+    "prisma@6.19.3": true,
+    "@prisma/client@6.19.3": true,
+    "@prisma/engines@6.19.3": true,
+    "esbuild@0.28.2": true
+  }
+}

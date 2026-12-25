@@ -1,0 +1,128 @@
+# Run from this folder:  docker compose --env-file .env up -d
+name: trendwithus
+x-logs: &logs
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
+x-backend: &backend
+  image: trendwithus-backend:${IMAGE_TAG:-latest}
+  build: { context: .., dockerfile: infrastructure/docker/backend.Dockerfile }
+  restart: unless-stopped
+  logging: *logs
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  environment: &env
+    NODE_ENV: production
+    PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL}
+    # The server's Nginx and the web container both stand in front of the API.
+    TRUST_PROXY_HOPS: "2"
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    DATABASE_URL: mysql://trendwithus:${MYSQL_PASSWORD:?set MYSQL_PASSWORD}@mysql:3306/trendwithus
+    REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379
+    JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET}
+    TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:?set TOKEN_ENCRYPTION_KEY}
+    GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
+    RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+    RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+    RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+    FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON:-}
+    YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
+    META_APP_ID: ${META_APP_ID:-}
+    META_APP_SECRET: ${META_APP_SECRET:-}
+    META_LOGIN_CONFIG_ID: ${META_LOGIN_CONFIG_ID:-}
+    SMTP_URL: ${SMTP_URL:-}
+    MAIL_FROM: ${MAIL_FROM:-TREND WITH US <no-reply@trendwithus.kvkmsolutions.com>}
+    STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+    S3_ENDPOINT: ${S3_ENDPOINT:-}
+    S3_REGION: ${S3_REGION:-ap-south-1}
+    S3_BUCKET: ${S3_BUCKET:-}
+    S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+    S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+    S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
+    WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
+  volumes: [files:/data]
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    logging: *logs
+    command: [--character-set-server=utf8mb4, --collation-server=utf8mb4_unicode_ci, --mysqlx=OFF]
+    environment:
+      MYSQL_DATABASE: trendwithus
+      MYSQL_USER: trendwithus
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD}
+    volumes: [mysql:/var/lib/mysql]
+    networks: [data]
+    healthcheck:
+      # Over TCP: the temporary server used while MySQL prepares itself does not answer there.
+      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_PASSWORD" mysqladmin ping -h 127.0.0.1 -u"$$MYSQL_USER" --silent']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    logging: *logs
+    command: [sh, -c, 'exec redis-server /etc/redis.conf --requirepass "$$REDIS_PASSWORD"']
+    environment: { REDIS_PASSWORD: "${REDIS_PASSWORD:?set REDIS_PASSWORD}" }
+    volumes: [./redis/redis.conf:/etc/redis.conf:ro, redis:/data]
+    networks: [data]
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+  migrate:
+    <<: *backend
+    restart: "no"
+    command: [sh, -c, 'npx prisma migrate deploy --schema /app/database/prisma/schema.prisma && node dist/cli/seed.js']
+    networks: [data]
+    depends_on: { mysql: { condition: service_healthy }, redis: { condition: service_healthy } }
+  api:
+    <<: *backend
+    networks: [data, front]
+    depends_on: { migrate: { condition: service_completed_successfully }, redis: { condition: service_healthy } }
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:4310/api/v1/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 20s
+      timeout: 6s
+      retries: 4
+      start_period: 20s
+  worker:
+    <<: *backend
+    command: [node, dist/worker.js]
+    stop_grace_period: 60s
+    networks: [data, front]
+    depends_on: { migrate: { condition: service_completed_successfully }, redis: { condition: service_healthy } }
+    healthcheck:
+      test: [CMD, node, dist/cli/worker-health.js]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+  web:
+    image: trendwithus-web:${IMAGE_TAG:-latest}
+    build: { context: .., dockerfile: infrastructure/docker/web.Dockerfile }
+    restart: unless-stopped
+    logging: *logs
+    security_opt: ["no-new-privileges:true"]
+    # Reachable from this server only. The server's Nginx publishes it.
+    ports: ["127.0.0.1:${WEB_PORT:-8088}:8080"]
+    networks: [front]
+    depends_on: { api: { condition: service_healthy } }
+    healthcheck:
+      test: [CMD, wget, -qO-, http://127.0.0.1:8080/healthz]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+
+networks:
+  # The database and Redis cannot be reached from outside, and cannot reach out themselves.
+  data: { internal: true }
+  front: {}
+volumes:
+  mysql: {}
+  redis: {}
+  files: {}

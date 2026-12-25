@@ -1,0 +1,7 @@
+# Make a key once and keep a safe backup; Play accepts updates only from the same key:
+#   keytool -genkeypair -v -keystore upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
+# Put upload.jks and key.properties in this folder. Git ignores both.
+storeFile=upload.jks
+storePassword=
+keyAlias=upload
+keyPassword=

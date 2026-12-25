@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/build
+**/generated
+**/.env
+**/.env.*
+**/storage-data
+.git
+.local
+mobile
+docs
+backups

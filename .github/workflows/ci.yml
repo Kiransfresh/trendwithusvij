@@ -1,0 +1,87 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env: { MYSQL_DATABASE: twu_test, MYSQL_USER: twu, MYSQL_PASSWORD: ci-only, MYSQL_ROOT_PASSWORD: ci-only }
+        ports: ["3306:3306"]
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1 -utwu -pci-only" --health-interval 5s --health-retries 30
+      redis:
+        image: redis:7.4-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10
+    defaults: { run: { working-directory: backend } }
+    env:
+      DATABASE_URL: mysql://twu:ci-only@127.0.0.1:3306/twu_test
+      TEST_DATABASE_URL: mysql://twu:ci-only@127.0.0.1:3306/twu_test
+      TEST_REDIS_URL: redis://127.0.0.1:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: backend/package-lock.json }
+      - run: npm ci
+      - run: npm run generate
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm run migrate
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy: { matrix: { app: [website, admin] } }
+    defaults: { run: { working-directory: "${{ matrix.app }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: "${{ matrix.app }}/package-lock.json" }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: 3.44.9, cache: true }
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build apk --debug
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [backend, web]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start everything with throwaway secrets
+        working-directory: infrastructure
+        run: |
+          sed -E "s/^((MYSQL|MYSQL_ROOT|REDIS)_PASSWORD|JWT_ACCESS_SECRET|TOKEN_ENCRYPTION_KEY)=$/\1=GENERATE/" .env.example | while IFS= read -r l; do echo "${l/GENERATE/$(openssl rand -hex 32)}"; done > .env
+          chmod 600 .env
+          ./scripts/deploy.sh
+      - name: The image that Railway builds
+        run: docker build -t twu-railway . && docker run --rm twu-railway node start.mjs 2>&1 | grep "Set these variables first"
+      - name: Security headers, unknown files and a backup
+        working-directory: infrastructure
+        run: |
+          curl -fsSI http://127.0.0.1:8088/ | grep -i content-security-policy
+          curl -fsSI http://127.0.0.1:8088/admin/users | grep -i 'x-robots-tag: noindex'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8088/assets/missing.js)" = 404
+          ./scripts/backup.sh && ls -l backups
+      - if: failure()
+        working-directory: infrastructure
+        run: docker compose logs --tail 100
